@@ -1,6 +1,6 @@
 # Prognos - Predictive Maintenance Analytics
 
-Prognos is a KLE Institute of Technology CSE (Group C11) software-only predictive
+Prognos is a software-only predictive
 maintenance project. It replays recorded bearing vibration snapshots through a causal
 signal-processing, health, RUL, uncertainty and cost-decision pipeline. It does **not**
 connect to live sensors or claim real-factory validation.

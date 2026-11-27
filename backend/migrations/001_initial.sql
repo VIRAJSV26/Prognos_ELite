@@ -1,0 +1,38 @@
+CREATE TABLE IF NOT EXISTS machines (
+  id VARCHAR(80) PRIMARY KEY, name VARCHAR(200) NOT NULL, source_bearing VARCHAR(200) NOT NULL,
+  dataset VARCHAR(80) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS snapshots (
+  id BIGSERIAL PRIMARY KEY, machine_id VARCHAR(80) NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  cursor INTEGER NOT NULL CHECK (cursor >= 0), occurred_hours DOUBLE PRECISION NOT NULL,
+  waveform_ref TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(machine_id, cursor)
+);
+CREATE TABLE IF NOT EXISTS features (
+  id BIGSERIAL PRIMARY KEY, snapshot_id BIGINT NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+  values JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(snapshot_id)
+);
+CREATE TABLE IF NOT EXISTS health (
+  id BIGSERIAL PRIMARY KEY, snapshot_id BIGINT NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+  score DOUBLE PRECISION NOT NULL, raw_score DOUBLE PRECISION NOT NULL, onset_cursor INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(snapshot_id)
+);
+CREATE TABLE IF NOT EXISTS rul (
+  id BIGSERIAL PRIMARY KEY, snapshot_id BIGINT NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+  median_hours DOUBLE PRECISION NOT NULL, lower_hours DOUBLE PRECISION NOT NULL,
+  upper_hours DOUBLE PRECISION NOT NULL, method VARCHAR(40) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(snapshot_id)
+);
+CREATE TABLE IF NOT EXISTS cost_profiles (
+  id BIGSERIAL PRIMARY KEY, name VARCHAR(120) NOT NULL, values JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS decisions (
+  id BIGSERIAL PRIMARY KEY, snapshot_id BIGINT NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+  cost_profile_id BIGINT REFERENCES cost_profiles(id), recommended_service_hours DOUBLE PRECISION NOT NULL,
+  expected_cost DOUBLE PRECISION NOT NULL, curve JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS experiments (
+  id BIGSERIAL PRIMARY KEY, name VARCHAR(200) NOT NULL, dataset VARCHAR(80) NOT NULL,
+  status VARCHAR(40) NOT NULL, protocol JSONB NOT NULL, results JSONB, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_snapshots_machine_cursor ON snapshots(machine_id, cursor);
+CREATE INDEX IF NOT EXISTS ix_decisions_snapshot ON decisions(snapshot_id);

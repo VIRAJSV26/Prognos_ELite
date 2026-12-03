@@ -15,6 +15,8 @@ class RULPrediction:
     method: str
     parameters: tuple[float, float, float] | None = None
     reliable: bool = False
+    status: str = "available"
+    quantiles: tuple[float, float, float] | None = None
 
 
 def naive_rul(mean_training_life: float, age: float) -> RULPrediction:
@@ -52,8 +54,8 @@ def fit_exponential_rul(times: np.ndarray, health: np.ndarray, current_time: flo
         if a <= 0 or b <= 0 or c >= 1 or 1 <= c:
             raise ValueError("invalid exponential parameters")
         crossing = t[0] + np.log((1 - c) / a) / b
-        if not np.isfinite(crossing) or crossing < current_time:
-            raise ValueError("failure crossing is in the past or invalid")
+        if not np.isfinite(crossing) or crossing < current_time or (crossing - current_time) > 250.0:
+            raise ValueError("failure crossing is in the past, unbounded, or invalid")
         return RULPrediction(float(crossing - current_time), float(crossing), "exponential", (a, b, c), True)
     except (RuntimeError, ValueError, FloatingPointError):
         return fallback or RULPrediction(float("nan"), float("nan"), "unreliable", reliable=False)

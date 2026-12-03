@@ -1,3 +1,4 @@
+.DS_Store
 .env
 .venv/
 __pycache__/
@@ -10,6 +11,7 @@ coverage/
 data/raw/**
 data/processed/**
 data/models/**
+10. FEMTO Bearing/
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 !data/synthetic/**

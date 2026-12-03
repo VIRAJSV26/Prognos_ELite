@@ -28,16 +28,17 @@ class FailureDistribution:
         return .5 + .5 * (t - self.median) / max(self.upper - self.median, 1e-9)
 
     def expected_positive_part(self, service_time: float) -> float:
-        # Exact integral of survival for two uniform pieces, using a dense-free analytic form.
+        # Exact integral of survival E[(T - service_time)^+] for two uniform halves.
         points = (self.lower, self.median, self.upper)
         total = 0.0
         for lo, hi, mass in ((points[0], points[1], .5), (points[1], points[2], .5)):
             if hi <= service_time:
                 continue
-            start = max(lo, service_time)
             width = max(hi - lo, 1e-9)
-            # integral from start to hi of (hi-x)/width * mass
-            total += mass * (hi - start) ** 2 / (2 * width)
+            if service_time <= lo:
+                total += mass * ((lo - service_time) + 0.5 * (hi - lo))
+            else:
+                total += mass * (hi - service_time) ** 2 / (2 * width)
         return float(total)
 
     def expected_cost(self, service_time: float, costs: CostProfile, mean_life: float) -> float:
@@ -48,8 +49,14 @@ class FailureDistribution:
         return float(planned * (1 - failed) + unplanned * failed + costs.planned * self.expected_positive_part(service_time) / max(mean_life, 1e-9))
 
 
-def optimize_service(distribution: FailureDistribution, costs: CostProfile, mean_life: float, *, candidates: np.ndarray | None = None) -> tuple[float, float, list[tuple[float, float]]]:
-    candidates = np.asarray(candidates if candidates is not None else np.linspace(0, distribution.upper, 121), float)
+def optimize_service(distribution: FailureDistribution, costs: CostProfile, mean_life: float, *, candidates: np.ndarray | None = None, min_time: float = 0.0) -> tuple[float, float, list[tuple[float, float]]]:
+    upper = max(distribution.upper, min_time)
+    if candidates is None:
+        grid = np.linspace(min_time, upper, 121)
+        kinks = [t for t in (distribution.lower, distribution.median) if min_time <= t <= upper]
+        candidates = np.unique(np.concatenate([grid, np.asarray(kinks, float)]))
+    else:
+        candidates = np.asarray(candidates, float)
     curve = [(float(t), distribution.expected_cost(float(t), costs, mean_life)) for t in candidates]
     optimum = min(curve, key=lambda p: p[1])
     return optimum[0], optimum[1], curve

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict
 
 
@@ -14,6 +15,7 @@ class CostInput(BaseModel):
 class DecisionRequest(CostInput):
     machine_id: str
     asof: int = Field(ge=0)
+    rul_method: Literal["exponential", "foundation"] = "exponential"
 
 
 class DecisionResponse(BaseModel):

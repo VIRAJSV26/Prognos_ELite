@@ -24,3 +24,25 @@ def test_baseline_is_complete_before_health_or_critical_status_is_issued():
     state = _engine().state(10)
     assert state["health_index"] is None
     assert state["status"] == "Healthy"
+
+
+def test_status_and_decision_derive_from_same_rul_window_and_stay_consistent():
+    engine = _engine()
+    for cursor in range(20, 70):
+        state = engine.state(cursor)
+        age = state["asof_hours"]
+        service_at = state["recommended_service_at_hours"]
+        lower = state["rul_lower_hours"]
+        upper = state["rul_upper_hours"]
+        assert service_at is not None
+        assert service_at >= age + lower - 1e-6
+        assert lower <= state["rul_median_hours"] <= upper
+        if state["status"] == "Healthy":
+            assert service_at > age
+            assert service_at > 0.0
+            assert state["onset_cursor"] is None
+        if state["status"] == "Critical":
+            assert state["onset_cursor"] is not None
+            assert lower < state["lead_time_hours"] or state["service_in_hours"] < state["lead_time_hours"]
+        if state["status"] in ("Watch", "Alert"):
+            assert lower >= state["lead_time_hours"]

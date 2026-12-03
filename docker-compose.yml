@@ -1,32 +1,13 @@
 services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: prognos
-      POSTGRES_USER: prognos
-      POSTGRES_PASSWORD: prognos
-    ports: ["5432:5432"]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U prognos -d prognos"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    volumes: ["postgres_data:/var/lib/postgresql/data"]
   api:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    command: sh -c "python /app/scripts/migrate.py && python /app/scripts/generate_synthetic_fixture.py && uvicorn app.api.main:app --host 0.0.0.0 --port 8000"
-    environment:
-      DATABASE_URL: postgresql+psycopg://prognos:prognos@db:5432/prognos
+    command: sh -c "python /app/scripts/generate_synthetic_fixture.py && uvicorn app.api.main:app --host 0.0.0.0 --port 8000"
     ports: ["8000:8000"]
     volumes: [".:/app"]
-    depends_on:
-      db: {condition: service_healthy}
   web:
     build: ./web
     environment: {NEXT_PUBLIC_API_URL: http://api:8000}
     ports: ["3000:3000"]
     depends_on: [api]
-volumes:
-  postgres_data:

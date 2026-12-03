@@ -1,8 +1,9 @@
 from __future__ import annotations
-import asyncio
+
 import json
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 
@@ -15,8 +16,29 @@ FIXTURE_DIR = ROOT / "data" / "synthetic"
 app = FastAPI(title="Prognos API", version="0.1.0", description="Replay-only public-benchmark predictive-maintenance analytics.")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"], allow_methods=["*"], allow_headers=["*"])
 
+DEFAULT_FLEET_ASOF = 48
 MACHINES = {f"synthetic-{i:03d}": f"Demo Pump P-{102+i}" for i in range(1, 7)}
+PRESET_METADATA = {
+    "preset_name": "SKF 6205-2RS · 3600 RPM (SYNTHETIC)",
+    "data_source": "SYNTHETIC",
+    "rpm": 3600.0,
+    "bore_mm": 25.0,
+    "outer_diameter_mm": 52.0,
+    "pitch_diameter_mm": 37.5,
+    "roller_diameter_mm": 7.5,
+    "roller_count": 10,
+    "contact_angle_deg": 0.0,
+}
 _ENGINES: dict[str, ReplayEngine] = {}
+
+
+def _machine_meta(machine_id: str) -> dict:
+    return {
+        "machine_id": machine_id,
+        "name": MACHINES[machine_id],
+        "source_bearing": f"SYNTHETIC · {PRESET_METADATA['preset_name']}",
+        **PRESET_METADATA,
+    }
 
 
 def engine(machine_id: str = "synthetic-001") -> ReplayEngine:
@@ -29,7 +51,16 @@ def engine(machine_id: str = "synthetic-001") -> ReplayEngine:
         raise HTTPException(503, "Synthetic fixture missing. Run scripts/generate_synthetic_fixture.py. No public benchmark data is installed.")
     import numpy as np
     data = np.load(fixture)
-    _ENGINES[machine_id] = ReplayEngine(data["samples"], float(data["sample_rate_hz"]), geometry=BearingGeometry(bpfo=float(data["fault_hz"])), time_scale_hours=1)
+    bpfo = float(data["bpfo_hz"]) if "bpfo_hz" in data else float(data["fault_hz"])
+    bpfi = float(data["bpfi_hz"]) if "bpfi_hz" in data else None
+    bsf = float(data["bsf_hz"]) if "bsf_hz" in data else None
+    ftf = float(data["ftf_hz"]) if "ftf_hz" in data else None
+    _ENGINES[machine_id] = ReplayEngine(
+        data["samples"],
+        float(data["sample_rate_hz"]),
+        geometry=BearingGeometry(bpfo=bpfo, bpfi=bpfi, bsf=bsf, ftf=ftf),
+        time_scale_hours=1,
+    )
     return _ENGINES[machine_id]
 
 
@@ -38,22 +69,35 @@ def profile(c: CostInput) -> CostProfile:
 
 
 @app.get("/machines")
-def machines():
-    return [{"id": mid, "name": name, "source_bearing": "SYNTHETIC simulator fixture - not benchmark", "snapshot_count": len(engine(mid).samples), "state": engine(mid).state(len(engine(mid).samples) - 1)} for mid, name in MACHINES.items()]
+def machines(asof: int = DEFAULT_FLEET_ASOF):
+    return [
+        {
+            "id": mid,
+            "name": name,
+            "source_bearing": f"SYNTHETIC · {PRESET_METADATA['preset_name']}",
+            "preset_name": PRESET_METADATA["preset_name"],
+            "data_source": PRESET_METADATA["data_source"],
+            "fleet_asof": asof,
+            "snapshot_count": len(engine(mid).samples),
+            "state": {**_machine_meta(mid), **engine(mid).state(asof)},
+        }
+        for mid, name in MACHINES.items()
+    ]
 
 
 @app.get("/machines/{machine_id}/state")
 def machine_state(machine_id: str, asof: int = 0):
     e = engine(machine_id)
     try:
-        return e.state(asof)
+        return {**_machine_meta(machine_id), **e.state(asof)}
     except IndexError as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/machines/{machine_id}/timeline")
 def timeline(machine_id: str):
-    return engine(machine_id).timeline()
+    meta = _machine_meta(machine_id)
+    return [{**meta, **s} for s in engine(machine_id).timeline()]
 
 
 @app.get("/machines/{machine_id}/snapshots/{cursor}/spectrum")
@@ -66,13 +110,80 @@ def spectrum(machine_id: str, cursor: int):
 
 @app.post("/decision")
 def decision(request: DecisionRequest):
-    state = engine(request.machine_id).state(request.asof, profile(request))
-    return {"machine_id": request.machine_id, **state}
+    state = engine(request.machine_id).state(request.asof, profile(request), request.rul_method)
+    return {**_machine_meta(request.machine_id), **state}
+
+
+@app.post("/api/machines/{machine_id}/timeline_decision")
+def api_timeline_decision(machine_id: str, costs: CostInput, rul_method: str = "exponential"):
+    """Compute all replay cursor states in one batch for tape-smooth UI scrubbing."""
+    e = engine(machine_id)
+    meta = _machine_meta(machine_id)
+    cost_profile = profile(costs)
+    return [{**meta, **e.state(i, cost_profile, rul_method)} for i in range(len(e.samples))]
+
+
+@app.get("/api/machines/{machine_id}/spectra")
+def api_all_spectra(machine_id: str):
+    """Return envelope spectra across all snapshots in one call for lag-free scrubbing."""
+    e = engine(machine_id)
+    return [e.spectrum(i) for i in range(len(e.samples))]
+
+
+_FLEET_TIMELINE_CACHE: dict[int, list[dict]] | None = None
+
+
+@app.get("/api/fleet_timeline")
+def api_fleet_timeline():
+    """Return fleet snapshots indexed by cursor 0..N-1 for 60fps tape-smooth fleet scrubbing."""
+    global _FLEET_TIMELINE_CACHE
+    if _FLEET_TIMELINE_CACHE is None:
+        per_machine = {mid: timeline(mid) for mid in MACHINES}
+        n_steps = min(len(tl) for tl in per_machine.values())
+        frames: dict[int, list[dict]] = {}
+        for k in range(n_steps):
+            frames[k] = [
+                {
+                    "id": mid,
+                    "name": name,
+                    "source_bearing": f"SYNTHETIC · {PRESET_METADATA['preset_name']}",
+                    "preset_name": PRESET_METADATA["preset_name"],
+                    "data_source": PRESET_METADATA["data_source"],
+                    "fleet_asof": k,
+                    "snapshot_count": len(per_machine[mid]),
+                    "state": per_machine[mid][k],
+                }
+                for mid, name in MACHINES.items()
+            ]
+        _FLEET_TIMELINE_CACHE = frames
+    return _FLEET_TIMELINE_CACHE
 
 
 @app.get("/benchmark")
 def benchmark():
-    return {"status": "unavailable", "reason": "FEMTO/IMS/XJTU-SY raw data are not installed. This API will not fabricate benchmark metrics.", "synthetic_fixture": True}
+    benchmark_path = ROOT / "data" / "processed" / "benchmark_results.json"
+    default_methods = {
+        "exponential": {"status": "not_measured", "experimental": False},
+        "foundation_chronos": {"status": "challenger_not_installed", "experimental": True},
+    }
+    if benchmark_path.exists():
+        try:
+            payload = json.loads(benchmark_path.read_text())
+            status = "unavailable" if payload.get("status") == "not_a_benchmark" else payload.get("status", "unavailable")
+            return {
+                **payload,
+                "status": status,
+                "synthetic_fixture": payload.get("dataset") == "synthetic",
+                "methods": payload.get("methods", default_methods),
+            }
+        except (OSError, json.JSONDecodeError):
+            pass
+    return {
+        "status": "unavailable",
+        "reason": "FEMTO/IMS/XJTU-SY experiments have not been run. This API will not fabricate benchmark metrics.",
+        "synthetic_fixture": True,
+        "methods": default_methods,
+    }
 
 
 @app.get("/api/health")
@@ -82,9 +193,9 @@ def api_health():
 
 
 @app.get("/api/machines")
-def api_machines():
-    """Return current causal states for seeded demo machines."""
-    return machines()
+def api_machines(asof: int = DEFAULT_FLEET_ASOF):
+    """Return current causal states for seeded demo machines at shared as-of clock."""
+    return machines(asof=asof)
 
 
 @app.get("/api/machines/{machine_id}/timeline")
@@ -124,26 +235,3 @@ def export_recommendation(machine_id: str, asof: int = 0):
     state = engine(machine_id).state(asof)
     fields = ("cursor", "status", "rul_lower_hours", "rul_median_hours", "rul_upper_hours", "recommended_service_at_hours", "expected_cost")
     return PlainTextResponse(",".join(fields) + "\n" + ",".join(str(state[name]) for name in fields), headers={"Content-Disposition": f'attachment; filename="{machine_id}-recommendation.csv"'})
-
-
-@app.websocket("/replay/{machine_id}")
-async def replay(websocket: WebSocket, machine_id: str):
-    await websocket.accept()
-    if machine_id not in MACHINES:
-        await websocket.send_json({"error": "Machine not found"})
-        await websocket.close(code=1008)
-        return
-    e, cursor, paused, speed = engine(), 0, False, 1
-    try:
-        while True:
-            await websocket.send_json(e.state(cursor))
-            try:
-                command = await asyncio.wait_for(websocket.receive_json(), timeout=.25 / speed)
-                paused = command.get("action") == "pause" if command.get("action") in {"pause", "play"} else paused
-                if command.get("action") == "play": paused = False
-                if command.get("action") == "seek": cursor = max(0, min(int(command.get("cursor", cursor)), len(e.samples) - 1))
-                if command.get("action") == "speed": speed = int(command.get("speed", 1)) if int(command.get("speed", 1)) in {1, 10, 100} else speed
-            except TimeoutError:
-                if not paused: cursor = min(cursor + 1, len(e.samples) - 1)
-    except WebSocketDisconnect:
-        return

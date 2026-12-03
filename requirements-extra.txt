@@ -1,0 +1,3 @@
+# Optional Stage 5 challenger. Apache-2.0; core Prognos never imports it eagerly.
+# Install separately with: .venv/bin/python -m pip install -r requirements-extra.txt
+chronos-forecasting>=2.3,<3

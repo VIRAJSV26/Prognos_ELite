@@ -135,8 +135,7 @@ results unavailable rather than fabricating targets.
 
 No code was copied from third-party repositories. The direct runtime dependencies in
 `backend/pyproject.toml` are FastAPI (MIT), Uvicorn (BSD-3-Clause), Pydantic (MIT), NumPy
-(BSD-3-Clause), SciPy (BSD-3-Clause), pandas (BSD-3-Clause), scikit-learn (BSD-3-Clause),
-SQLAlchemy (MIT), and Psycopg 3 (LGPL-3.0-only). Backend
+(BSD-3-Clause), SciPy (BSD-3-Clause), pandas (BSD-3-Clause), and scikit-learn (BSD-3-Clause). Backend
 development dependencies are pytest (MIT), pytest-cov (MIT), HTTPX (BSD-3-Clause), Ruff
 (MIT), and mypy (MIT). The direct web dependencies in `web/package.json` are Next.js,
 React, React DOM, TanStack Query, TanStack Table, and echarts-for-react (MIT); ECharts
@@ -153,3 +152,20 @@ Transformers, and its checkpoint must be placed/downloaded separately under
 first complete and pass Stages 1-4, then approve adding the optional dependency and
 obtaining model weights. [Chronos project and license](https://github.com/amazon-science/chronos-forecasting),
 [Chronos-T5 Tiny model card](https://huggingface.co/amazon/chronos-t5-tiny).
+
+### Optional Stage 5 challenger
+
+The experimental Chronos-T5 Tiny challenger is now wired through the same conformal
+interval and cost-decision path as the exponential method. It is intentionally absent
+from the core environment. Its API status is `challenger_not_installed` until both the
+optional package and a local checkpoint exist:
+
+```sh
+.venv/bin/python -m pip install -r requirements-extra.txt
+# Copy a separately obtained Chronos-T5 Tiny checkpoint to:
+# data/models/chronos-t5-tiny/
+```
+
+The application never downloads weights. The benchmark labels this method
+**experimental** and reports no model comparison values until the same bearing-level
+experiment has measured both methods.

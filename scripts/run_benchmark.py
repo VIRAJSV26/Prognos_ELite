@@ -18,6 +18,15 @@ if args.dataset != "synthetic":
     raise SystemExit("Benchmark parser is deliberately pending raw-layout verification against the installed dataset README.")
 
 args.output.parent.mkdir(parents=True, exist_ok=True)
-payload = {"status":"not_a_benchmark", "dataset":"synthetic", "generated_at":datetime.now(timezone.utc).isoformat(), "reason":"Synthetic fixture validates software mechanics only; it cannot report FEMTO/IMS/XJTU-SY accuracy, coverage, or cost results."}
+payload = {
+    "status": "not_a_benchmark",
+    "dataset": "synthetic",
+    "generated_at": datetime.now(timezone.utc).isoformat(),
+    "reason": "Synthetic fixture validates software mechanics only; it cannot report FEMTO/IMS/XJTU-SY accuracy, coverage, or cost results.",
+    "methods": {
+        "exponential": {"status": "not_measured", "experimental": False},
+        "foundation_chronos": {"status": "challenger_not_installed", "experimental": True},
+    },
+}
 args.output.write_text(json.dumps(payload, indent=2))
 print(args.output)

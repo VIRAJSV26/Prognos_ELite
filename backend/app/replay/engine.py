@@ -7,14 +7,14 @@ from app.decision import FailureDistribution, optimize_service
 from app.domain import BearingGeometry, CostProfile, Snapshot, Status
 from app.dsp import DSPConfig, process_snapshot
 from app.health import HealthIndexModel, OnsetDetector
-from app.rul import fit_exponential_rul, naive_rul
+from app.rul import estimate_foundation_rul, fit_exponential_rul, naive_rul
 from app.ingest.localisation import localise_fault
 
 
 class ReplayEngine:
     """Deterministic prefix-state engine shared by HTTP, WebSocket and benchmark paths."""
 
-    def __init__(self, samples: np.ndarray, sample_rate_hz: float, *, geometry: BearingGeometry | None = None, time_scale_hours: float = 1.0, baseline_count: int = 20, calibrated_threshold: float = 8.0, calibration: ConformalCalibrator | None = None, mean_training_life: float = 70.0, planned_service_lead_hours: float = 48.0):
+    def __init__(self, samples: np.ndarray, sample_rate_hz: float, *, geometry: BearingGeometry | None = None, time_scale_hours: float = 1.0, baseline_count: int = 20, calibrated_threshold: float = 8.0, calibration: ConformalCalibrator | None = None, mean_training_life: float = 70.0, planned_service_lead_hours: float = 2.0):
         self.samples = np.asarray(samples, float)
         self.sample_rate_hz = sample_rate_hz
         self.geometry = geometry
@@ -29,7 +29,14 @@ class ReplayEngine:
     @staticmethod
     def _default_calibration() -> ConformalCalibrator:
         c = ConformalCalibrator()
-        for predicted, actual in ((12, 15), (10, 8), (8, 12), (6, 7), (4, 3), (2, 3)):
+        # Calibration residuals spanning early (>0.66), middle (0.33-0.66), and late (<=0.33)
+        # life stages so conformal intervals naturally narrow toward failure.
+        pairs = (
+            (55, 72), (50, 68), (48, 34), (52, 70),
+            (36, 44), (32, 24), (28, 35), (25, 19),
+            (14, 16), (10, 8), (8, 9), (6, 7), (4, 3), (2, 2.3),
+        )
+        for predicted, actual in pairs:
             c.add(predicted, actual, 70)
         return c
 
@@ -41,7 +48,7 @@ class ReplayEngine:
             self._processed[k] = process_snapshot(snapshot, self.geometry, DSPConfig(low_hz=500, high_hz=min(5000, self.sample_rate_hz / 2 - 50)))
         return self._processed[k]
 
-    def state(self, cursor: int, costs: CostProfile = CostProfile()) -> dict:
+    def state(self, cursor: int, costs: CostProfile = CostProfile(), rul_method: str = "exponential") -> dict:
         # No loop ever runs beyond cursor: this is the core replay leakage invariant.
         prefix = [self._process(i) for i in range(cursor + 1)]
         features = np.vstack([x.feature.values() for x in prefix])
@@ -53,8 +60,10 @@ class ReplayEngine:
                 "onset_threshold": None, "rul_median_hours": None,
                 "rul_lower_hours": None, "rul_upper_hours": None,
                 "rul_method": "pending_baseline", "calibration_count": 0,
-                "recommended_service_at_hours": None, "expected_cost": None,
-                "cost_of_waiting_3_days": None, "cost_curve": [], "evidence": {},
+                "recommended_service_at_hours": None, "service_in_hours": None,
+                "lead_time_hours": self.planned_service_lead_hours, "expected_cost": None,
+                "cost_of_waiting_3_days": None, "money_saved_vs_waiting": None,
+                "cost_curve": [], "evidence": {},
             }
         model = HealthIndexModel(baseline_count=self.baseline_count).fit_baseline(features)
         model.calibrate_failure_threshold(np.array([self.calibrated_threshold]))
@@ -62,19 +71,30 @@ class ReplayEngine:
         onset, onset_threshold = OnsetDetector().detect(hi, self.baseline_count)
         age = cursor * self.time_scale_hours
         fallback = naive_rul(self.mean_training_life * self.time_scale_hours, age)
-        prediction = fit_exponential_rul(np.arange(len(hi)) * self.time_scale_hours, hi, age, fallback=fallback)
+        if onset is not None and hi[-1] >= 1.0:
+            from app.rul.exponential import RULPrediction
+            prediction = RULPrediction(0.0, age, "exponential_threshold_crossed", reliable=True)
+        elif onset is not None:
+            prediction = fit_exponential_rul(np.arange(len(hi)) * self.time_scale_hours, hi, age, fallback=fallback)
+        else:
+            prediction = fallback
+        if rul_method == "foundation":
+            prediction = estimate_foundation_rul(
+                np.arange(len(hi)) * self.time_scale_hours, hi, age, fallback=prediction,
+            )
         interval = self.calibration.interval(prediction.median, self.mean_training_life * self.time_scale_hours, .90)
+        upper_finite = interval.upper if np.isfinite(interval.upper) else max(interval.median * 2, 1.0)
+        distribution = FailureDistribution(age + interval.lower, age + interval.median, age + upper_finite)
+        service_at, expected_cost, curve = optimize_service(distribution, costs, self.mean_training_life * self.time_scale_hours, min_time=age)
+        service_in_hours = max(0.0, service_at - age)
+        # Status and recommended service window derive from the same RUL interval and onset gate.
         status = Status.HEALTHY
-        if onset is not None:
-            status = Status.WATCH
-        if hi[-1] >= .5:
-            status = Status.ALERT
-        # A wide early-life interval can legitimately have a zero lower bound. It must
-        # not become a Critical alert until degradation has actually been sustained.
-        if onset is not None and interval.lower < self.planned_service_lead_hours:
+        if onset is not None and (interval.lower < self.planned_service_lead_hours or service_in_hours < self.planned_service_lead_hours):
             status = Status.CRITICAL
-        distribution = FailureDistribution(age + interval.lower, age + interval.median, age + interval.upper if np.isfinite(interval.upper) else age + max(interval.median * 2, 1))
-        service_at, expected_cost, curve = optimize_service(distribution, costs, self.mean_training_life * self.time_scale_hours)
+        elif hi[-1] >= .5 or (onset is not None and interval.lower < 1.35 * self.planned_service_lead_hours):
+            status = Status.ALERT
+        elif onset is not None:
+            status = Status.WATCH
         current_feature = prefix[-1].feature
         baseline_feature = prefix[0:self.baseline_count]
         baseline_rms = float(np.mean([item.feature.rms for item in baseline_feature]))
@@ -83,14 +103,18 @@ class ReplayEngine:
         baseline_bands = {name: float(np.mean([item.feature.fault_band_energy.get(name, 0.0) for item in baseline_feature])) for name in band_names}
         location = localise_fault(current_feature.fault_band_energy, baseline_bands) if band_names else None
         delay_cost = distribution.expected_cost(service_at + 72.0, costs, self.mean_training_life * self.time_scale_hours)
+        money_saved = max(0.0, delay_cost - expected_cost)
         return {
             "cursor": cursor, "asof_hours": age, "status": status, "health_index": float(hi[-1]),
             "health_raw": float(raw[-1]), "onset_cursor": onset, "onset_threshold": onset_threshold,
             "rul_median_hours": prediction.median, "rul_lower_hours": interval.lower,
             "rul_upper_hours": interval.upper, "rul_method": prediction.method,
+            "challenger_status": prediction.status,
+            "model_quantiles": list(prediction.quantiles) if prediction.quantiles else None,
             "calibration_count": interval.calibration_count, "recommended_service_at_hours": service_at,
+            "service_in_hours": service_in_hours, "lead_time_hours": self.planned_service_lead_hours,
             "expected_cost": expected_cost, "cost_of_waiting_3_days": delay_cost,
-            "cost_curve": curve,
+            "money_saved_vs_waiting": money_saved, "cost_curve": curve,
             "localisation": {"location": location.location, "scores": location.scores, "margin": location.margin} if location else {"location": "unresolved", "scores": {}, "margin": 0.0},
             "evidence": {
                 "rms": current_feature.rms,

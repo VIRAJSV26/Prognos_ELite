@@ -1,10 +1,10 @@
-import { TriageBoard } from "@/components/TriageBoard";
+import { FleetOrrery } from "@/components/FleetOrrery";
 import { getJson, type Machine } from "@/lib/api";
 
 export default async function HomePage() {
   try {
     const machines = await getJson<Machine[]>("/machines");
-    return <TriageBoard initialMachines={machines} />;
+    return <FleetOrrery initialMachines={machines} />;
   } catch (error) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-12">

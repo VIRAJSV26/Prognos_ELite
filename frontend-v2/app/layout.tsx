@@ -23,7 +23,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </span>
           </div>
           <nav aria-label="Primary navigation" className="flex items-center gap-5 text-xs font-medium text-muted">
-            <a href="/" className="hover:text-ink">Triage</a>
+            <a href="/" className="hover:text-ink">Orrery</a>
+            <a href="/triage" className="hover:text-ink">Triage</a>
             <a href="/benchmark" className="hover:text-ink">Benchmark</a>
             <a href="/assumptions" className="hover:text-ink">Assumptions</a>
           </nav>

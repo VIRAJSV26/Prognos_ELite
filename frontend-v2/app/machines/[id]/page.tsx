@@ -41,6 +41,8 @@ export default function MachinePage({ params }: { params: { id: string } }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [engineerOpen, setEngineerOpen] = useState(false);
+  const [diveIntro, setDiveIntro] = useState(false);
+  const [diveVeil, setDiveVeil] = useState(false);
   const [costs, setCosts] = useState<Record<string, number>>(DEFAULT_COSTS);
   const [timeline, setTimeline] = useState<State[]>([]);
   const [spectra, setSpectra] = useState<Spectrum[] | null>(null);
@@ -50,10 +52,18 @@ export default function MachinePage({ params }: { params: { id: string } }) {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const q = new URLSearchParams(window.location.search).get("asof");
+    const sp = new URLSearchParams(window.location.search);
+    const q = sp.get("asof");
     if (q !== null) {
       const n = Number(q);
       if (Number.isFinite(n) && n >= 0 && n <= LAST_CURSOR) setCursor(Math.round(n));
+    }
+    if (sp.get("dive") === "1") {
+      setDiveIntro(true);
+      setDiveVeil(true);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => setDiveVeil(false));
+      });
     }
   }, []);
 
@@ -197,13 +207,23 @@ export default function MachinePage({ params }: { params: { id: string } }) {
           faultLocation={state.localisation?.location}
           presetName={state.preset_name}
           dataSource={state.data_source ?? "SYNTHETIC"}
+          engineerOpen={engineerOpen}
+          diveIntro={diveIntro}
         />
+
+        {diveIntro && (
+          <div
+            className={`pointer-events-none absolute inset-0 z-40 bg-[#0A0C0F] transition-opacity duration-500 ${
+              diveVeil ? "opacity-80" : "opacity-0"
+            }`}
+          />
+        )}
 
         {/* Top-left HUD Overlay */}
         <div className="pointer-events-none absolute left-4 top-4 z-10 max-w-2xl">
           <div className="pointer-events-auto flex flex-wrap items-center gap-2">
             <a href="/" className="font-mono text-xs text-muted hover:text-ink">
-              ← Triage
+              ← Orrery
             </a>
             <span className="text-muted">/</span>
             <span className="font-mono text-xs font-semibold text-ink">{machineName}</span>

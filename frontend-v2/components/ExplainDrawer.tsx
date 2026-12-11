@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 export function ExplainDrawer({ mode }: { mode: "triage" | "machine" }) {
   const [open, setOpen] = useState(false);
@@ -14,18 +15,10 @@ export function ExplainDrawer({ mode }: { mode: "triage" | "machine" }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-cool rounded-[2px]"
-      >
-        Explain this screen
-      </button>
-      {open && (
+  const drawer = open && typeof document !== "undefined"
+    ? createPortal(
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-bg/80"
+          className="fixed inset-0 z-[90] flex justify-end bg-bg/80"
           onClick={() => setOpen(false)}
         >
           <aside
@@ -57,10 +50,10 @@ export function ExplainDrawer({ mode }: { mode: "triage" | "machine" }) {
                     <strong className="text-ink">1. Thermal language:</strong> Cool teal means healthy baseline vibration. Amber means early wear onset. Ember red means urgent action is required before the service lead window closes.
                   </p>
                   <p>
-                    <strong className="text-ink">2. Three triage columns:</strong> Pumps are grouped by urgency into <em>Act now</em> (Critical &amp; Alert), <em>Watch</em>, and <em>Healthy</em> at a shared fleet clock.
+                    <strong className="text-ink">2. Three triage bands:</strong> Pumps are ranked most urgent first across <em>Act now</em> (Critical &amp; Alert), <em>Watch</em>, and <em>Healthy</em> at a shared fleet clock.
                   </p>
                   <p>
-                    <strong className="text-ink">3. Cost if we wait 6 h:</strong> Shows the extra expected failure risk per hour if maintenance waits 6 h past the recommended service window (illustrative costs).
+                    <strong className="text-ink">3. Cost if we wait 6 h:</strong> Shows the extra expected failure risk if maintenance waits 6 h past the recommended service window (illustrative costs).
                   </p>
                 </>
               ) : (
@@ -77,12 +70,25 @@ export function ExplainDrawer({ mode }: { mode: "triage" | "machine" }) {
                 </>
               )}
               <p className="border-t border-hairline pt-4 font-mono text-xs text-muted">
-                Synthetic simulator fixture (1 snapshot = 1 simulated hour). Real FEMTO and IMS benchmark results are on the Benchmark page.
+                Synthetic simulator fixture (70 snapshots, h0 to h69, 1 h each). Real FEMTO and IMS benchmark results are on the Benchmark page.
               </p>
             </div>
           </aside>
-        </div>
-      )}
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-cool rounded-[2px]"
+      >
+        Explain this screen
+      </button>
+      {drawer}
     </>
   );
 }

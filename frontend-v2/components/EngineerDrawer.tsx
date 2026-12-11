@@ -76,7 +76,7 @@ export function EngineerDrawer({
   })();
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-bg/70" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] flex justify-end bg-bg/70" onClick={onClose}>
       <aside
         role="dialog"
         aria-modal="true"

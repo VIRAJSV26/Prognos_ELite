@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { State } from "@/lib/api";
 
 export function ProvenanceDrawer({ state, machineId }: { state: State; machineId: string }) {
@@ -17,17 +18,9 @@ export function ProvenanceDrawer({ state, machineId }: { state: State; machineId
 
   const challengerStatus = state.challenger_status ?? "challenger_not_installed";
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-cool rounded-[2px]"
-      >
-        Provenance
-      </button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-bg/75" onClick={() => setOpen(false)}>
+  const drawer = open && typeof document !== "undefined"
+    ? createPortal(
+        <div className="fixed inset-0 z-[90] flex justify-end bg-bg/75" onClick={() => setOpen(false)}>
           <aside
             role="dialog"
             aria-modal="true"
@@ -96,8 +89,21 @@ export function ProvenanceDrawer({ state, machineId }: { state: State; machineId
               </p>
             </div>
           </aside>
-        </div>
-      )}
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-cool rounded-[2px]"
+      >
+        Provenance
+      </button>
+      {drawer}
     </>
   );
 }

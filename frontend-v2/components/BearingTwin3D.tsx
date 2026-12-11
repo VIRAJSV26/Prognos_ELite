@@ -253,15 +253,24 @@ function CameraRig({
   preset,
   controlsRef,
   diveIntro,
+  cancelRef,
 }: {
   preset: CameraPreset;
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   diveIntro: boolean;
+  cancelRef: React.MutableRefObject<() => void>;
 }) {
   const { camera } = useThree();
   const desiredPos = useRef(new THREE.Vector3(...CAM_PRESETS.iso.pos));
   const desiredTarget = useRef(new THREE.Vector3(...CAM_PRESETS.iso.target));
   const animating = useRef(false);
+  const prevPreset = useRef<CameraPreset>(preset);
+
+  useEffect(() => {
+    cancelRef.current = () => {
+      animating.current = false;
+    };
+  }, [cancelRef]);
 
   useEffect(() => {
     if (diveIntro) {
@@ -273,6 +282,8 @@ function CameraRig({
   }, [diveIntro, camera]);
 
   useEffect(() => {
+    if (prevPreset.current === preset) return;
+    prevPreset.current = preset;
     desiredPos.current.set(...CAM_PRESETS[preset].pos);
     desiredTarget.current.set(...CAM_PRESETS[preset].target);
     animating.current = true;
@@ -801,6 +812,7 @@ export const BearingTwin3D = memo(function BearingTwin3D({
   const [camPreset, setCamPreset] = useState<CameraPreset>("iso");
   const [quality, setQuality] = useState<number>(3); // 3=DOF+Reflector+Bloom, 2=Reflector+Bloom, 1=Bloom, 0=Base
   const controlsRef = useRef<OrbitControlsImpl>(null);
+  const cancelCamAnimRef = useRef<() => void>(() => {});
 
   const reducedMotion =
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -829,7 +841,7 @@ export const BearingTwin3D = memo(function BearingTwin3D({
 
         <Suspense fallback={null}>
           <Environment files="/env/studio.hdr" />
-          <CameraRig preset={camPreset} controlsRef={controlsRef} diveIntro={diveIntro} />
+          <CameraRig preset={camPreset} controlsRef={controlsRef} diveIntro={diveIntro} cancelRef={cancelCamAnimRef} />
           <QualityGuard onDrop={() => setQuality(q => Math.max(0, q - 1))} />
 
           <ProceduralAssembly
@@ -875,10 +887,13 @@ export const BearingTwin3D = memo(function BearingTwin3D({
             enableDamping
             dampingFactor={0.07}
             enablePan={false}
+            enableZoom
+            zoomSpeed={0.95}
+            onStart={() => cancelCamAnimRef.current()}
             autoRotate={!reducedMotion}
             autoRotateSpeed={0.35}
-            minDistance={2.0}
-            maxDistance={8.5}
+            minDistance={1.5}
+            maxDistance={18}
           />
 
           {quality >= 1 && (

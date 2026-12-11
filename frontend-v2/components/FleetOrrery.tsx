@@ -397,6 +397,7 @@ function OrreryScene({
   focusedId,
   hoveredId,
   ringDragYaw,
+  zoomOffsetRef,
   divingTarget,
   reducedMotion,
   onHover,
@@ -408,6 +409,7 @@ function OrreryScene({
   focusedId: string | null;
   hoveredId: string | null;
   ringDragYaw: number;
+  zoomOffsetRef: React.MutableRefObject<number>;
   divingTarget: { id: string; worldPos: THREE.Vector3 } | null;
   reducedMotion: boolean;
   onHover: (id: string | null) => void;
@@ -446,10 +448,11 @@ function OrreryScene({
       lookAtVec.current.lerp(divingTarget.worldPos, 1 - Math.exp(-4.5 * delta));
       camera.lookAt(lookAtVec.current);
     } else {
-      const defaultCam = new THREE.Vector3(0, 2.35, 7.2);
+      const zOff = zoomOffsetRef.current;
+      const defaultCam = new THREE.Vector3(0, 2.35 + zOff * 0.32, 7.2 + zOff);
       const defaultLook = new THREE.Vector3(0, 0.15, 0.1);
-      camera.position.lerp(defaultCam, 1 - Math.exp(-4 * delta));
-      lookAtVec.current.lerp(defaultLook, 1 - Math.exp(-4 * delta));
+      camera.position.lerp(defaultCam, 1 - Math.exp(-6 * delta));
+      lookAtVec.current.lerp(defaultLook, 1 - Math.exp(-6 * delta));
       camera.lookAt(lookAtVec.current);
     }
   });
@@ -512,6 +515,7 @@ export function FleetOrrery({ initialMachines }: { initialMachines: Machine[] })
   const [focusedIdx, setFocusedIdx] = useState<number | null>(null);
   const [ringDragYaw, setRingDragYaw] = useState(0);
   const [divingTarget, setDivingTarget] = useState<{ id: string; worldPos: THREE.Vector3 } | null>(null);
+  const zoomOffsetRef = useRef(0);
 
   const dragRef = useRef<{ active: boolean; startX: number; baseYaw: number; moved: boolean }>({
     active: false,
@@ -663,6 +667,10 @@ export function FleetOrrery({ initialMachines }: { initialMachines: Machine[] })
       onPointerLeave={() => {
         dragRef.current.active = false;
       }}
+      onWheel={e => {
+        if (divingTarget) return;
+        zoomOffsetRef.current = Math.max(-2.2, Math.min(9.0, zoomOffsetRef.current + e.deltaY * 0.005));
+      }}
     >
       {/* Full-viewport 3D Fleet Orrery canvas */}
       <div className="absolute inset-0">
@@ -678,6 +686,7 @@ export function FleetOrrery({ initialMachines }: { initialMachines: Machine[] })
               focusedId={focusedId}
               hoveredId={hoveredId}
               ringDragYaw={ringDragYaw}
+              zoomOffsetRef={zoomOffsetRef}
               divingTarget={divingTarget}
               reducedMotion={reducedMotion}
               onHover={setHoveredId}

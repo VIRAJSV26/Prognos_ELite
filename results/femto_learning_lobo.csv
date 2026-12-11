@@ -1,0 +1,7 @@
+bearing_id,data_source,total_hours,onset_cursor,life_remaining_share_at_onset,baseline_false_alarms,exp_mae_hours,naive_mae_hours
+Bearing1_1,REAL FEMTO,7.783,20,0.9929,0,3.4266,3.41
+Bearing1_2,REAL FEMTO,2.417,23,0.9736,0,1.2187,1.285
+Bearing2_1,REAL FEMTO,2.528,32,0.9649,0,2.0611,1.1517
+Bearing2_2,REAL FEMTO,2.211,28,0.9649,0,7.1649,1.5317
+Bearing3_1,REAL FEMTO,1.428,22,0.9573,0,2.8584,2.4717
+Bearing3_2,REAL FEMTO,4.544,27,0.9835,0,5.2641,1.0824

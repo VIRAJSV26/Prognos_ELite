@@ -1,0 +1,305 @@
+{
+  "status": "measured",
+  "dataset": "femto+ims",
+  "generated_at": "2026-12-11T05:31:35.963999+00:00",
+  "seed": 42,
+  "git_commit": "b2c97b2f",
+  "methods": {
+    "exponential": {
+      "status": "measured",
+      "experimental": false,
+      "data_source": "REAL FEMTO"
+    },
+    "naive": {
+      "status": "measured",
+      "experimental": false,
+      "data_source": "REAL FEMTO"
+    },
+    "foundation_chronos": {
+      "status": "not_run",
+      "experimental": true,
+      "command": ".venv/bin/python -m pip install -r requirements-extra.txt && .venv/bin/python scripts/run_benchmark.py --dataset femto"
+    }
+  },
+  "hi_onset": {
+    "data_source": "REAL FEMTO",
+    "mean_life_remaining_share": 0.9729,
+    "baseline_false_alarms_total": 0
+  },
+  "rul_truncation": {
+    "data_source": "REAL FEMTO",
+    "bearing_count": 11,
+    "exponential_mae_hours": 10.2091,
+    "naive_mae_hours": 1.446,
+    "exponential_phm_score": 0.0515,
+    "naive_phm_score": 0.0295,
+    "coverage_at_90_test": 0.6364
+  },
+  "coverage": [
+    {
+      "nominal": 0.5,
+      "empirical": 0.4351,
+      "mean_width_hours": 5.4257,
+      "early_coverage": 0.4677,
+      "middle_coverage": 0.46,
+      "late_coverage": 0.3571,
+      "data_source": "REAL FEMTO"
+    },
+    {
+      "nominal": 0.8,
+      "empirical": 0.7468,
+      "mean_width_hours": 8.3498,
+      "early_coverage": 0.7903,
+      "middle_coverage": 0.84,
+      "late_coverage": 0.5714,
+      "data_source": "REAL FEMTO"
+    },
+    {
+      "nominal": 0.9,
+      "empirical": 0.8312,
+      "mean_width_hours": 10.5172,
+      "early_coverage": 0.8871,
+      "middle_coverage": 0.9,
+      "late_coverage": 0.6667,
+      "data_source": "REAL FEMTO"
+    },
+    {
+      "nominal": 0.95,
+      "empirical": 0.8701,
+      "mean_width_hours": 14.3314,
+      "early_coverage": 0.9355,
+      "middle_coverage": 0.96,
+      "late_coverage": 0.6667,
+      "data_source": "REAL FEMTO"
+    }
+  ],
+  "policy_costs": {
+    "c_failure": 120000.0,
+    "run_to_failure": 10200000.0,
+    "fixed_calendar_70pct": 5655000.0,
+    "cost_optimal": 1615000.0,
+    "fixed_sweep": {
+      "50pct": 3130000.0,
+      "60pct": 4645000.0,
+      "70pct": 5655000.0,
+      "80pct": 5655000.0,
+      "90pct": 5655000.0
+    },
+    "bearing_count": 17,
+    "data_source": "REAL FEMTO"
+  },
+  "policy_sensitivity": {
+    "c_failure_0.5x": {
+      "c_failure": 60000.0,
+      "run_to_failure": 9180000.0,
+      "fixed_calendar_70pct": 5175000.0,
+      "cost_optimal": 1615000.0,
+      "fixed_sweep": {
+        "50pct": 2950000.0,
+        "60pct": 4285000.0,
+        "70pct": 5175000.0,
+        "80pct": 5175000.0,
+        "90pct": 5175000.0
+      },
+      "bearing_count": 17,
+      "data_source": "REAL FEMTO"
+    },
+    "c_failure_1.0x": {
+      "c_failure": 120000.0,
+      "run_to_failure": 10200000.0,
+      "fixed_calendar_70pct": 5655000.0,
+      "cost_optimal": 1615000.0,
+      "fixed_sweep": {
+        "50pct": 3130000.0,
+        "60pct": 4645000.0,
+        "70pct": 5655000.0,
+        "80pct": 5655000.0,
+        "90pct": 5655000.0
+      },
+      "bearing_count": 17,
+      "data_source": "REAL FEMTO"
+    },
+    "c_failure_2.0x": {
+      "c_failure": 240000.0,
+      "run_to_failure": 12240000.0,
+      "fixed_calendar_70pct": 6615000.0,
+      "cost_optimal": 1615000.0,
+      "fixed_sweep": {
+        "50pct": 3490000.0,
+        "60pct": 5365000.0,
+        "70pct": 6615000.0,
+        "80pct": 6615000.0,
+        "90pct": 6615000.0
+      },
+      "bearing_count": 17,
+      "data_source": "REAL FEMTO"
+    }
+  },
+  "ims_transfer": {
+    "status": "measured",
+    "data_source": "REAL IMS",
+    "command": "make benchmark",
+    "bearings": [
+      {
+        "bearing_id": "IMS_1st_B3",
+        "data_source": "REAL IMS",
+        "total_hours": 359.17,
+        "onset_cursor": 58,
+        "life_remaining_share_at_onset": 0.9731,
+        "baseline_false_alarms": 0,
+        "run_to_failure_cost": 600000.0,
+        "cost_optimal_cost": 95000.0,
+        "prevented_failure": true
+      },
+      {
+        "bearing_id": "IMS_1st_B4",
+        "data_source": "REAL IMS",
+        "total_hours": 359.17,
+        "onset_cursor": 20,
+        "life_remaining_share_at_onset": 0.9907,
+        "baseline_false_alarms": 0,
+        "run_to_failure_cost": 600000.0,
+        "cost_optimal_cost": 95000.0,
+        "prevented_failure": true
+      },
+      {
+        "bearing_id": "IMS_2nd_B1",
+        "data_source": "REAL IMS",
+        "total_hours": 163.83,
+        "onset_cursor": 537,
+        "life_remaining_share_at_onset": 0.4543,
+        "baseline_false_alarms": 0,
+        "run_to_failure_cost": 600000.0,
+        "cost_optimal_cost": 95000.0,
+        "prevented_failure": true
+      },
+      {
+        "bearing_id": "IMS_3rd_B3",
+        "data_source": "REAL IMS",
+        "total_hours": 1053.83,
+        "onset_cursor": 138,
+        "life_remaining_share_at_onset": 0.9782,
+        "baseline_false_alarms": 0,
+        "run_to_failure_cost": 600000.0,
+        "cost_optimal_cost": 95000.0,
+        "prevented_failure": true
+      }
+    ],
+    "prevented_failure_rate": 1.0
+  },
+  "localisation": {
+    "ims_status": "measured",
+    "ims_match_rate": 0.75,
+    "ims_rows": [
+      {
+        "bearing_id": "IMS_1st_B3",
+        "dataset": "REAL IMS",
+        "true_component": "bpfi",
+        "predicted_component": "bpfi",
+        "matched": true
+      },
+      {
+        "bearing_id": "IMS_1st_B4",
+        "dataset": "REAL IMS",
+        "true_component": "bsf",
+        "predicted_component": "bpfi",
+        "matched": false
+      },
+      {
+        "bearing_id": "IMS_2nd_B1",
+        "dataset": "REAL IMS",
+        "true_component": "bpfo",
+        "predicted_component": "bpfo",
+        "matched": true
+      },
+      {
+        "bearing_id": "IMS_3rd_B3",
+        "dataset": "REAL IMS",
+        "true_component": "bpfo",
+        "predicted_component": "bpfo",
+        "matched": true
+      }
+    ],
+    "cwru_status": "not_run",
+    "cwru_command": "python scripts/preprocess_dataset.py --source cwru && python validation/localisation_eval.py"
+  },
+  "bearings": [
+    {
+      "bearing_id": "Bearing1_3",
+      "data_source": "REAL FEMTO",
+      "mae": 1.5917,
+      "phm_score": 0.0312,
+      "coverage": 0.0
+    },
+    {
+      "bearing_id": "Bearing1_4",
+      "data_source": "REAL FEMTO",
+      "mae": 0.8028,
+      "phm_score": 0.0312,
+      "coverage": 0.0
+    },
+    {
+      "bearing_id": "Bearing1_5",
+      "data_source": "REAL FEMTO",
+      "mae": 69.5755,
+      "phm_score": 0.0,
+      "coverage": 0.0
+    },
+    {
+      "bearing_id": "Bearing1_6",
+      "data_source": "REAL FEMTO",
+      "mae": 8.6394,
+      "phm_score": 0.0,
+      "coverage": 1.0
+    },
+    {
+      "bearing_id": "Bearing1_7",
+      "data_source": "REAL FEMTO",
+      "mae": 2.1028,
+      "phm_score": 0.0312,
+      "coverage": 0.0
+    },
+    {
+      "bearing_id": "Bearing2_3",
+      "data_source": "REAL FEMTO",
+      "mae": 1.9398,
+      "phm_score": 0.0402,
+      "coverage": 1.0
+    },
+    {
+      "bearing_id": "Bearing2_4",
+      "data_source": "REAL FEMTO",
+      "mae": 0.2344,
+      "phm_score": 0.0002,
+      "coverage": 1.0
+    },
+    {
+      "bearing_id": "Bearing2_5",
+      "data_source": "REAL FEMTO",
+      "mae": 25.0755,
+      "phm_score": 0.0,
+      "coverage": 1.0
+    },
+    {
+      "bearing_id": "Bearing2_6",
+      "data_source": "REAL FEMTO",
+      "mae": 1.5435,
+      "phm_score": 0.0,
+      "coverage": 1.0
+    },
+    {
+      "bearing_id": "Bearing2_7",
+      "data_source": "REAL FEMTO",
+      "mae": 0.0389,
+      "phm_score": 0.4328,
+      "coverage": 1.0
+    },
+    {
+      "bearing_id": "Bearing3_3",
+      "data_source": "REAL FEMTO",
+      "mae": 0.7558,
+      "phm_score": 0.0,
+      "coverage": 1.0
+    }
+  ]
+}

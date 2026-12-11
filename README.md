@@ -17,7 +17,7 @@ make seed && make dev
 Open `http://127.0.0.1:3000`. The API listens on `http://127.0.0.1:8000` and docs are at
 `/docs`. Stop both development servers with Ctrl-C. If you already created the virtual
 environment and installed web dependencies, the five commands that matter are:
-`make seed`, `make dev`, `pytest backend/tests -q`, `npm run build` (from `web/`), and
+`make seed`, `make dev`, `pytest backend/tests -q`, `npm run build` (from `frontend-v2/`), and
 `python scripts/run_benchmark.py --dataset femto` (after installing verified raw data).
 `make seed` creates six machine fixtures labeled **SYNTHETIC**.
 

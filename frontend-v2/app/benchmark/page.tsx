@@ -180,17 +180,17 @@ export default async function BenchmarkPage() {
         </section>
       </div>
 
-      {/* Per-Bearing Table + Optional / Missing Runs */}
+      {/* Per-Bearing Table */}
       <section className="border border-hairline bg-surface p-5 rounded-[2px]">
         <div className="flex items-center justify-between">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-muted">Per-Bearing Truncation Results &amp; Optional Runs</p>
+          <p className="font-mono text-[11px] uppercase tracking-wider text-muted">Per-Bearing Truncation Results</p>
           <DataTag tag="REAL FEMTO" />
         </div>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left font-mono text-xs">
             <thead>
               <tr className="border-b border-hairline text-muted">
-                <th className="py-2 pr-4">Bearing / Suite</th>
+                <th className="py-2 pr-4">Bearing</th>
                 <th className="py-2 pr-4">Data Tag</th>
                 <th className="py-2 pr-4">RUL MAE</th>
                 <th className="py-2 pr-4">PHM Score</th>
@@ -207,23 +207,43 @@ export default async function BenchmarkPage() {
                   <td className="py-2">{b.coverage > 0 ? "YES" : "NO"}</td>
                 </tr>
               ))}
-              <tr>
-                <td className="py-2 pr-4 text-ink">Chronos-T5 Tiny Challenger</td>
-                <td className="py-2 pr-4"><DataTag tag="EXPERIMENTAL" /></td>
-                <td colSpan={3} className="py-2 text-amber">
-                  {chronos?.status === "available" ? "measured" : `not run · ${chronos?.command ?? "pip install -r requirements-extra.txt"}`}
-                </td>
-              </tr>
-              <tr>
-                <td className="py-2 pr-4 text-ink">CWRU Localisation</td>
-                <td className="py-2 pr-4"><DataTag tag="REAL CWRU" /></td>
-                <td colSpan={3} className="py-2 text-amber">
-                  not run · {payload.localisation?.cwru_command ?? "python scripts/preprocess_dataset.py --source cwru"}
-                </td>
-              </tr>
             </tbody>
           </table>
         </div>
+
+        {/* Optional Extensions (separated from measured bearing rows) */}
+        <div className="mt-5 border-t border-hairline pt-4">
+          <p className="font-mono text-[10px] uppercase tracking-wider text-muted">Optional Extensions</p>
+          <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2 font-mono text-xs">
+            <div className="flex flex-col justify-between gap-1.5 border border-hairline bg-bg p-3 rounded-[2px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-ink">Chronos-T5 Tiny Challenger</span>
+                <DataTag tag="EXPERIMENTAL" />
+              </div>
+              <div className="text-[11px] text-muted">
+                <span className="text-ink">{chronos?.status === "available" ? "measured" : "not run"}</span>
+                {" · "}
+                <code className="break-all text-muted">
+                  {chronos?.command ?? "pip install -r requirements-extra.txt"}
+                </code>
+              </div>
+            </div>
+            <div className="flex flex-col justify-between gap-1.5 border border-hairline bg-bg p-3 rounded-[2px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-ink">CWRU Localisation</span>
+                <DataTag tag="REAL CWRU" />
+              </div>
+              <div className="text-[11px] text-muted">
+                <span className="text-ink">{loc?.cwru_status === "measured" ? "measured" : "not run"}</span>
+                {" · "}
+                <code className="break-all text-muted">
+                  {loc?.cwru_command ?? "python scripts/preprocess_dataset.py --source cwru"}
+                </code>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <p className="mt-4 border-t border-hairline pt-3 font-mono text-[11px] text-muted">
           Cost accounting footnote (illustrative costs): Policies include planned service + planned downtime + wasted-life penalty (C_planned × unused_life / mean_life) when serviced before failure, or failure repair + unplanned downtime when failure occurs first.
         </p>

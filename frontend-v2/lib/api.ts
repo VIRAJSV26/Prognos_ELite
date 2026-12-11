@@ -1,5 +1,6 @@
 export const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 export const WAIT_H = 6;
+export const DISPLAY_SLOW_FACTOR = 20;
 
 export async function getJson<T>(path: string): Promise<T> {
   const route = path.startsWith("/api/") ? path : `/api${path}`;
@@ -135,6 +136,62 @@ export function formatRaceLabel(loc: string | undefined): string {
   return "Baseline nominal";
 }
 
+/** Shaft & cage frequency readout from backend geometry config (never guessed). */
+export function formatShaftCage(state: State): {
+  rpmLabel: string;
+  hudLine: string;
+  slowedLabel: string;
+} {
+  const rpm = state.rpm;
+  if (rpm === undefined || rpm === null || !Number.isFinite(rpm) || rpm <= 0) {
+    return {
+      rpmLabel: "RPM not recorded",
+      hudLine: "RPM not recorded",
+      slowedLabel: `display slowed ×${DISPLAY_SLOW_FACTOR} (RPM not recorded)`,
+    };
+  }
+  const shaftHz = rpm / 60;
+  const d = state.roller_diameter_mm;
+  const D = state.pitch_diameter_mm;
+  const phi = ((state.contact_angle_deg ?? 0) * Math.PI) / 180;
+  const cageHz =
+    d && D && D > 0 ? shaftHz * 0.5 * (1 - (d / D) * Math.cos(phi)) : null;
+  const rpmText = Math.round(rpm).toLocaleString("en-US");
+  return {
+    rpmLabel: `${rpmText} RPM at last reading`,
+    hudLine: `Shaft ${rpmText} RPM (${shaftHz.toFixed(1)} Hz)${cageHz !== null ? ` · Cage ${cageHz.toFixed(1)} Hz` : ""} · RPM at last reading`,
+    slowedLabel: `display slowed ×${DISPLAY_SLOW_FACTOR} (real speed: ${rpmText} RPM)`,
+  };
+}
+
+function interpCost(curve: [number, number][], targetHour: number, fallbackUpperCost: number): number {
+  if (!curve.length) return fallbackUpperCost;
+  if (targetHour <= curve[0][0]) return curve[0][1];
+  if (targetHour >= curve[curve.length - 1][0]) return fallbackUpperCost;
+  for (let i = 1; i < curve.length; i++) {
+    const [t0, c0] = curve[i - 1];
+    const [t1, c1] = curve[i];
+    if (targetHour <= t1) {
+      const alpha = (targetHour - t0) / Math.max(t1 - t0, 1e-9);
+      return c0 + alpha * (c1 - c0);
+    }
+  }
+  return fallbackUpperCost;
+}
+
+/**
+ * Marginal cost of a 1 h delay from the cost engine:
+ * E[cost(service in 1 h)] - E[cost(service now)], or null ("–") for Healthy machines.
+ */
+export function marginalDelayCost1h(state: State): number | null {
+  if (state.status === "Healthy") return null;
+  if (state.recommended_service_at_hours === null || state.expected_cost === null) return null;
+  const svcNow = state.recommended_service_at_hours;
+  const upperCost = state.cost_of_waiting_6_hours ?? state.expected_cost;
+  const costIn1h = interpCost(state.cost_curve ?? [], svcNow + 1.0, upperCost);
+  return Math.max(0, costIn1h - state.expected_cost);
+}
+
 export function waitingCostAtRisk(state: State): number {
   if (state.recommended_service_at_hours === null) return 0;
   return Math.max(
@@ -147,7 +204,7 @@ export function buildVerdict(state: State, machineName: string): {
   sentence: string;
   summaryLine: string;
   saved: number;
-  costPerHour: number;
+  marginal1h: number | null;
   serviceIn: number | null;
 } {
   const asof = state.asof_hours ?? state.cursor;
@@ -160,7 +217,7 @@ export function buildVerdict(state: State, machineName: string): {
       sentence: `${machineName} is recording healthy baseline vibration (${state.cursor + 1}/20 h).`,
       summaryLine: `Baseline collection (${state.cursor + 1}/20 h)`,
       saved: 0,
-      costPerHour: 0,
+      marginal1h: null,
       serviceIn: null,
     };
   }
@@ -169,7 +226,7 @@ export function buildVerdict(state: State, machineName: string): {
   const hi = state.rul_upper_hours;
   const svcIn = Math.max(0, state.service_in_hours ?? state.recommended_service_at_hours - asof);
   const saved = waitingCostAtRisk(state);
-  const costPerHour = saved / WAIT_H;
+  const marginal1h = marginalDelayCost1h(state);
   const savedStr = formatCompactInr(saved);
   const winStr = `${lo.toFixed(1)}–${hi.toFixed(1)} h`;
 
@@ -189,7 +246,7 @@ export function buildVerdict(state: State, machineName: string): {
       sentence: `${racePhrase} 90% target window ${winStr}. ${act} to save ${savedStr} if we wait ${WAIT_H} h.`,
       summaryLine: `${racePhrase} ${act}; saves ${savedStr}.`,
       saved,
-      costPerHour,
+      marginal1h,
       serviceIn: svcIn,
     };
   }
@@ -198,7 +255,7 @@ export function buildVerdict(state: State, machineName: string): {
       sentence: `${racePhrase} 90% target window ${winStr}. Service within ${svcIn.toFixed(1)} h to save ${savedStr} vs waiting ${WAIT_H} h.`,
       summaryLine: `${racePhrase} Service within ${svcIn.toFixed(1)} h.`,
       saved,
-      costPerHour,
+      marginal1h,
       serviceIn: svcIn,
     };
   }
@@ -207,7 +264,7 @@ export function buildVerdict(state: State, machineName: string): {
       sentence: `Early wear onset detected. 90% target window ${winStr}. Plan service in ${svcIn.toFixed(1)} h.`,
       summaryLine: `Early onset · plan service in ${svcIn.toFixed(1)} h.`,
       saved,
-      costPerHour,
+      marginal1h,
       serviceIn: svcIn,
     };
   }
@@ -215,7 +272,7 @@ export function buildVerdict(state: State, machineName: string): {
     sentence: `Operating within baseline. 90% target window ${winStr}. Next scheduled check in ${svcIn.toFixed(1)} h.`,
     summaryLine: `Nominal · next check in ${svcIn.toFixed(1)} h.`,
     saved,
-    costPerHour,
+    marginal1h,
     serviceIn: svcIn,
   };
 }

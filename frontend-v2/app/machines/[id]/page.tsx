@@ -179,14 +179,16 @@ export default function MachinePage({ params }: { params: { id: string } }) {
   const machineName = state.name ?? params.id;
   const verdict = buildVerdict(state, machineName);
   const stColor = statusColor(state.status);
-  const maxMeter = 25_000;
-  const meterPct = Math.min(100, (verdict.costPerHour / maxMeter) * 100);
+  const maxMeter = 100_000;
+  const meterPct = Math.min(100, ((verdict.marginal1h ?? 0) / maxMeter) * 100);
   const failureMult = costs.failure / 120_000;
+  const pastFailure = state.health_index !== null && state.health_index > 1.0;
 
   return (
     <main className="flex h-[calc(100vh-48px)] flex-col overflow-hidden bg-bg">
       <div className="relative flex-1 min-h-0 overflow-hidden">
         <BearingTwin3D
+          state={state}
           health={state.health_index}
           cursor={cursor}
           playing={playing}
@@ -195,8 +197,6 @@ export default function MachinePage({ params }: { params: { id: string } }) {
           faultLocation={state.localisation?.location}
           presetName={state.preset_name}
           dataSource={state.data_source ?? "SYNTHETIC"}
-          rpm={state.rpm}
-          rollerCount={state.roller_count}
         />
 
         {/* Top-left HUD Overlay */}
@@ -268,8 +268,11 @@ export default function MachinePage({ params }: { params: { id: string } }) {
               </div>
               {verdict.serviceIn !== null && (
                 <p className="mt-1 font-mono text-xs text-muted">
-                  in <span className="text-ink">{verdict.serviceIn.toFixed(1)} h</span> · HI{" "}
-                  <span className="text-ink">{state.health_index?.toFixed(3) ?? "—"}</span>
+                  in <span className="text-ink">{verdict.serviceIn.toFixed(1)} h</span> ·{" "}
+                  <span style={{ color: pastFailure ? "#FF5A36" : undefined }}>
+                    HI {state.health_index?.toFixed(2) ?? "—"}
+                    {pastFailure && " (past failure level)"}
+                  </span>
                 </p>
               )}
             </div>
@@ -302,13 +305,13 @@ export default function MachinePage({ params }: { params: { id: string } }) {
 
             <div className="border-t border-hairline pt-3">
               <div className="flex items-baseline justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-muted">If we wait {WAIT_H} h</span>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-muted">1 h delay cost</span>
                 <span className="font-mono text-xs font-semibold text-ember">
-                  {verdict.costPerHour > 0 ? `${formatInr(verdict.costPerHour)} / h` : "—"}
+                  {verdict.marginal1h !== null ? `${formatInr(verdict.marginal1h)} / h` : "–"}
                 </span>
               </div>
               <div className="mt-1.5 h-2 w-full border border-hairline bg-bg rounded-[2px]">
-                <div className="h-full" style={{ width: `${meterPct}%`, backgroundColor: stColor }} />
+                <div className="h-full" style={{ width: `${verdict.marginal1h !== null ? meterPct : 0}%`, backgroundColor: stColor }} />
               </div>
             </div>
 

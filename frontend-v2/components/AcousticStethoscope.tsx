@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-
-const SLOW_FACTOR = 20;
+import { DISPLAY_SLOW_FACTOR } from "@/lib/api";
 
 export function AcousticStethoscope({
   health,
   rmsMultiple,
   faultLocation,
-  rpm = 3600,
+  rpm,
 }: {
   health: number | null;
   rmsMultiple: number;
@@ -91,13 +90,14 @@ export function AcousticStethoscope({
 
       const loc = s.faultLocation;
       const hasFault = (loc === "bpfo" || loc === "bpfi" || loc === "bsf") && hi >= 0.06;
-      if (!hasFault) {
+      const effRpm = s.rpm && s.rpm > 0 ? s.rpm : 0;
+      if (!hasFault || effRpm <= 0) {
         nextImpactTime = ctx.currentTime + 0.05;
         return;
       }
 
       const baseHz = loc === "bpfi" ? 360 : loc === "bsf" ? 144 : 240;
-      const audibleHz = (baseHz * (s.rpm / 3600)) / SLOW_FACTOR;
+      const audibleHz = (baseHz * (effRpm / 3600)) / DISPLAY_SLOW_FACTOR;
       const period = 1 / Math.max(2, audibleHz);
 
       while (nextImpactTime < ctx.currentTime + 0.12) {
@@ -142,7 +142,7 @@ export function AcousticStethoscope({
         active ? "border-cool bg-cool/15 text-cool" : "border-hairline bg-surface text-ink hover:border-cool"
       }`}
     >
-      {active ? "Mute (synthetic, slowed x20)" : "Listen (synthetic, slowed x20)"}
+      {active ? `Mute (synthetic, slowed ×${DISPLAY_SLOW_FACTOR})` : `Listen (synthetic, slowed ×${DISPLAY_SLOW_FACTOR})`}
     </button>
   );
 }

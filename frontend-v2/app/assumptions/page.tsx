@@ -47,10 +47,10 @@ export default function AssumptionsPage() {
         <section className="border border-hairline bg-surface p-5 rounded-[2px]">
           <p className="font-mono text-[11px] uppercase tracking-wider text-cool">03 · Time Scale</p>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Benchmark snapshots are mapped to simulated operating hours using a configurable factor (default:{" "}
-            <span className="font-mono text-ink">1 snapshot = 1 hour</span> in demo replay; real dataset cadences in{" "}
-            <a href="/benchmark" className="text-cool underline underline-offset-4">Benchmark</a>). This is an
-            assumption chosen to make costs readable, not a measured property of the data.
+            Demo replay contains <span className="font-mono text-ink">70 snapshots, h0 to h69 (1 h each)</span>.
+            Benchmark snapshots use real dataset cadences in{" "}
+            <a href="/benchmark" className="text-cool underline underline-offset-4">Benchmark</a>. This time mapping is
+            an assumption chosen to make costs readable, not a measured property of the data.
           </p>
         </section>
 

@@ -6,9 +6,10 @@ import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { memo, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { formatRaceLabel, thermalColor } from "@/lib/api";
+import { DISPLAY_SLOW_FACTOR, formatRaceLabel, formatShaftCage, thermalColor, type State } from "@/lib/api";
 
 type TwinProps = {
+  state: State;
   health: number | null;
   cursor: number;
   playing: boolean;
@@ -17,13 +18,9 @@ type TwinProps = {
   faultLocation?: string;
   presetName?: string;
   dataSource?: string;
-  rpm?: number;
-  rollerCount?: number;
 };
 
 type CameraPreset = "iso" | "core" | "axial";
-
-const SLOW_FACTOR = 20;
 
 const CAM_PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
   iso: { pos: [2.4, 1.55, 3.8], target: [0, -0.05, 0] },
@@ -198,8 +195,9 @@ function ProceduralAssembly({
     clipPlane.constant = 1.4 - p.cutaway * 1.65;
     smoothCursorRef.current += (p.cursor - smoothCursorRef.current) * Math.min(1, dt * 16);
 
-    if (!reduced) {
-      const baseHz = rpm / 60 / SLOW_FACTOR;
+    // Slowed continuous shaft revolution (rpm/60 / DISPLAY_SLOW_FACTOR) so defect passes are human-readable
+    if (!reduced && rpm > 0) {
+      const baseHz = rpm / 60 / DISPLAY_SLOW_FACTOR;
       const speedScale = p.playing ? Math.min(4, 0.85 + p.speed * 0.15) : 0.45;
       phaseRef.current += dt * baseHz * speedScale * Math.PI * 2;
     }
@@ -551,16 +549,15 @@ function ProceduralAssembly({
 }
 
 export const BearingTwin3D = memo(function BearingTwin3D({
+  state,
   health,
   cursor,
   playing,
   speed,
   rmsMultiple,
   faultLocation,
-  presetName = "SKF 6205-2RS · 3600 RPM",
+  presetName = "SKF 6205-2RS",
   dataSource = "SYNTHETIC",
-  rpm = 3600,
-  rollerCount = 10,
 }: TwinProps) {
   const [cutaway, setCutaway] = useState(0.55);
   const [exploded, setExploded] = useState(false);
@@ -570,6 +567,9 @@ export const BearingTwin3D = memo(function BearingTwin3D({
   const reducedMotion =
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const zoneText = formatRaceLabel(faultLocation);
+  const shaftMeta = formatShaftCage(state);
+  const effectiveRpm = state.rpm && state.rpm > 0 ? state.rpm : 0;
+  const effectiveRollers = state.roller_count ?? 10;
 
   return (
     <div className="relative h-full w-full select-none bg-bg">
@@ -597,8 +597,8 @@ export const BearingTwin3D = memo(function BearingTwin3D({
             speed={speed}
             rmsMultiple={rmsMultiple}
             faultLocation={faultLocation}
-            rpm={rpm}
-            rollerCount={rollerCount}
+            rpm={effectiveRpm}
+            rollerCount={effectiveRollers}
             cutaway={cutaway}
             exploded={exploded}
           />
@@ -619,15 +619,16 @@ export const BearingTwin3D = memo(function BearingTwin3D({
         </Suspense>
       </Canvas>
 
-      {/* Bottom-left preset, data source & slowed-pulse telemetry corner */}
+      {/* Bottom-left preset, data source, RPM & slowed-pulse telemetry corner */}
       <div className="pointer-events-none absolute bottom-4 left-4 z-10 border border-hairline bg-surface/95 px-3 py-2 font-mono text-[11px] text-ink rounded-[2px]">
         <div className="flex items-center gap-2">
           <span className="text-cool">{dataSource}</span>
           <span className="text-muted">·</span>
           <span>{presetName}</span>
         </div>
+        <div className="mt-0.5 text-ink">{shaftMeta.hudLine}</div>
         <div className="mt-0.5 text-muted">
-          Zone: <span className="text-ink">{zoneText}</span> · Pulse slowed ×{SLOW_FACTOR} · RMS {rmsMultiple.toFixed(2)}×
+          Zone: <span className="text-ink">{zoneText}</span> · {shaftMeta.slowedLabel} · RMS {rmsMultiple.toFixed(2)}×
         </div>
       </div>
 

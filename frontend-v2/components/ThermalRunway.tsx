@@ -133,7 +133,7 @@ export function ThermalRunway({
             </button>
           </div>
           <span className="font-mono text-xs text-ink">
-            NOW <span className="text-cool">{now.toFixed(0)} h</span> / {lastCursor} h
+            NOW <span className="text-cool">{now.toFixed(0)} h</span> · 70 snapshots, h0 to h69 (1 h each)
           </span>
         </div>
 

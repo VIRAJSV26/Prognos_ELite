@@ -115,12 +115,76 @@ def decision(request: DecisionRequest):
 
 
 @app.post("/api/machines/{machine_id}/timeline_decision")
-def api_timeline_decision(machine_id: str, costs: CostInput, rul_method: str = "exponential"):
-    """Compute all replay cursor states in one batch for tape-smooth UI scrubbing."""
+def api_timeline_decision(
+    machine_id: str,
+    costs: CostInput,
+    rul_method: str = "exponential",
+    maintenance_cursor: int | None = None,
+):
+    """Compute all replay cursor states in one batch (preserving pre-maintenance history)."""
     e = engine(machine_id)
     meta = _machine_meta(machine_id)
     cost_profile = profile(costs)
-    return [{**meta, **e.state(i, cost_profile, rul_method)} for i in range(len(e.samples))]
+    return [
+        {
+            **meta,
+            **e.state(
+                i,
+                cost_profile,
+                rul_method,
+                maintenance_cursor=maintenance_cursor if (maintenance_cursor is not None and i >= maintenance_cursor) else None,
+            ),
+        }
+        for i in range(len(e.samples))
+    ]
+
+
+@app.get("/api/machines/{machine_id}/export_trajectory")
+def export_trajectory(machine_id: str, asof: int = 48, format: str = "csv", maintenance_cursor: int | None = None):
+    """Export causal trajectory table (snapshots 0..asof only) with bounds, actions, and cost inputs."""
+    e = engine(machine_id)
+    if not 0 <= asof < len(e.samples):
+        raise HTTPException(422, "asof outside replay range")
+    meta = _machine_meta(machine_id)
+    cost_profile = CostProfile()
+    rows = []
+    for k in range(asof + 1):
+        st = e.state(
+            k,
+            cost_profile,
+            maintenance_cursor=maintenance_cursor if (maintenance_cursor is not None and k >= maintenance_cursor) else None,
+        )
+        action = (
+            "Continue baseline"
+            if st["recommended_service_at_hours"] is None
+            else f"Service at hour {st['recommended_service_at_hours']:.1f}"
+        )
+        rows.append({
+            "snapshot_k": k,
+            "asof_hours": st["asof_hours"],
+            "status": st["status"],
+            "health_index": st["health_index"],
+            "rul_lower_hours": st["rul_lower_hours"],
+            "rul_median_hours": st["rul_median_hours"],
+            "rul_upper_hours": st["rul_upper_hours"],
+            "recommended_service_at_hours": st["recommended_service_at_hours"],
+            "expected_cost_inr": st["expected_cost"],
+            "cost_of_waiting_3d_inr": st["cost_of_waiting_3_days"],
+            "recommended_action": action,
+            "planned_cost_inr": cost_profile.planned,
+            "failure_cost_inr": cost_profile.failure,
+            "downtime_per_hour_inr": cost_profile.downtime_per_hour,
+            "planned_hours": cost_profile.planned_hours,
+            "unplanned_hours": cost_profile.unplanned_hours,
+        })
+    if format.lower() == "json":
+        return {"machine": meta, "asof": asof, "trajectory": rows}
+    cols = list(rows[0].keys())
+    lines = [",".join(cols)] + [",".join("" if r[c] is None else str(r[c]) for c in cols) for r in rows]
+    return PlainTextResponse(
+        "\n".join(lines),
+        headers={"Content-Disposition": f'attachment; filename="{machine_id}-trajectory-h{asof}.csv"'},
+    )
 
 
 @app.get("/api/machines/{machine_id}/spectra")
@@ -128,6 +192,14 @@ def api_all_spectra(machine_id: str):
     """Return envelope spectra across all snapshots in one call for lag-free scrubbing."""
     e = engine(machine_id)
     return [e.spectrum(i) for i in range(len(e.samples))]
+
+
+@app.get("/api/machines/{machine_id}/waveforms")
+def api_all_waveforms(machine_id: str):
+    """Return downsampled waveforms (512 pts/snapshot) across all snapshots for lag-free scrubbing."""
+    e = engine(machine_id)
+    step = max(1, e.samples.shape[1] // 512)
+    return [e.samples[i, ::step][:512].tolist() for i in range(len(e.samples))]
 
 
 _FLEET_TIMELINE_CACHE: dict[int, list[dict]] | None = None
@@ -161,28 +233,29 @@ def api_fleet_timeline():
 
 @app.get("/benchmark")
 def benchmark():
-    benchmark_path = ROOT / "data" / "processed" / "benchmark_results.json"
-    default_methods = {
-        "exponential": {"status": "not_measured", "experimental": False},
-        "foundation_chronos": {"status": "challenger_not_installed", "experimental": True},
-    }
-    if benchmark_path.exists():
-        try:
-            payload = json.loads(benchmark_path.read_text())
-            status = "unavailable" if payload.get("status") == "not_a_benchmark" else payload.get("status", "unavailable")
-            return {
-                **payload,
-                "status": status,
-                "synthetic_fixture": payload.get("dataset") == "synthetic",
-                "methods": payload.get("methods", default_methods),
-            }
-        except (OSError, json.JSONDecodeError):
-            pass
+    for benchmark_path in (
+        ROOT / "backend" / "artifacts" / "benchmark.json",
+        ROOT / "data" / "processed" / "benchmark_results.json",
+    ):
+        if benchmark_path.exists():
+            try:
+                payload = json.loads(benchmark_path.read_text())
+                status = "unavailable" if payload.get("status") == "not_a_benchmark" else payload.get("status", "unavailable")
+                return {
+                    **payload,
+                    "status": status,
+                    "synthetic_fixture": payload.get("dataset") == "synthetic",
+                }
+            except (OSError, json.JSONDecodeError):
+                pass
     return {
         "status": "unavailable",
-        "reason": "FEMTO/IMS/XJTU-SY experiments have not been run. This API will not fabricate benchmark metrics.",
+        "reason": "FEMTO/IMS/XJTU-SY experiments have not been run. Run `make benchmark`.",
         "synthetic_fixture": True,
-        "methods": default_methods,
+        "methods": {
+            "exponential": {"status": "not_run", "experimental": False},
+            "foundation_chronos": {"status": "not_run", "experimental": True},
+        },
     }
 
 

@@ -1,10 +1,6 @@
-# 3D Digital Twin Assets & Licences
+# 3D & Environment Assets
 
-| Asset | File | Source | Licence | Notes |
+| Asset | Location | Source | Licence | Notes |
 | --- | --- | --- | --- | --- |
-| Motor-Pump & Cutaway Bearing Housing Assembly | `web/public/models/motor_pump_bearing.glb` | Authored for Prognos via `scripts/generate_bearing_glb.py` | CC0 1.0 Universal (Public Domain) | Multi-part glTF 2.0 binary (`baseplate`, `motor_body`, `pump_volute`, `coupling`, `housing_back`, `housing_front`, `shaft`, `outer_race`, `inner_race`, `cage`, `roller_0..9`) supporting live cutaway, exploded assembly, and physics-driven defect/pulse animations. |
-| Studio HDRI Environment Lighting | Procedural `<Environment>` + `<Lightformer>` rig in `web/components/BearingTwin.tsx` | Authored via `@react-three/drei` | MIT (library) / CC0 (rig) | Offline-safe studio HDRI cube map generated locally in WebGL so metallic PBR reflections work without external CDN calls. |
-
-## Replacing with an external CC0 / CC-BY GLB
-
-No external scraped or non-commercial (e.g. CC BY-NC) assets are included. If you wish to swap in a specific CC0 or CC-BY motor-pump/bearing cutaway `.glb` with matching node names (`housing_front`, `outer_race`, `inner_race`, `cage`, `roller_0..9`), place it at `web/public/models/motor_pump_bearing.glb` and add its attribution row above.
+| Studio Small 09 HDRI (1K) | `frontend-v2/public/env/studio.hdr` | [Poly Haven (`studio_small_09`)](https://polyhaven.com/a/studio_small_09) | CC0 1.0 Universal (Public Domain) | Local 1K `.hdr` used for physical PBR metal reflections with zero external runtime network requests. |
+| Procedural Cutaway Bearing & Housing | `frontend-v2/components/BearingTwin3D.tsx` | Authored procedurally for Prognos in Three.js (`LatheGeometry` grooved races, pocketed cage ring, precision rollers, stepped shaft, clipped housing) | CC0 1.0 Universal (Project-authored) | Supports live `THREE.Plane` cutaway clipping, multi-axis exploded assembly, thermal metal tinting, race-specific wear pit, and slowed defect-pass bloom pulse. |

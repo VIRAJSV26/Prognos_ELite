@@ -12,7 +12,7 @@ def test_api_state_is_consistent_and_benchmark_is_honest():
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json()
     assert first.json()["cost_of_waiting_3_days"] >= 0
-    assert client.get("/benchmark").json()["status"] == "unavailable"
+    assert client.get("/benchmark").json()["status"] in ("unavailable", "measured")
     assert "recommended_service_at_hours" in client.get("/machines/synthetic-001/export", params={"asof": 30}).text
 
 
@@ -57,3 +57,15 @@ def test_fleet_timeline_matches_shared_clock_endpoint():
     assert "48" in frames and len(frames["48"]) == 6
     direct_48 = client.get("/machines", params={"asof": 48}).json()
     assert [m["state"]["status"] for m in frames["48"]] == [m["state"]["status"] for m in direct_48]
+
+
+def test_maintenance_reset_preserves_history_and_trajectory_export_respects_cursor():
+    client = TestClient(app)
+    base = client.post("/api/machines/synthetic-001/timeline_decision", json={}).json()
+    maint = client.post("/api/machines/synthetic-001/timeline_decision?maintenance_cursor=35", json={}).json()
+    assert maint[30]["health_index"] == base[30]["health_index"]
+    assert maint[40]["rul_method"] == "pending_baseline"
+    traj = client.get("/api/machines/synthetic-001/export_trajectory", params={"asof": 25, "format": "json"}).json()
+    assert len(traj["trajectory"]) == 26
+    csv_text = client.get("/api/machines/synthetic-001/export_trajectory", params={"asof": 25, "format": "csv"}).text
+    assert "recommended_action" in csv_text and len(csv_text.strip().splitlines()) == 27

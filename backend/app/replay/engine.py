@@ -48,10 +48,19 @@ class ReplayEngine:
             self._processed[k] = process_snapshot(snapshot, self.geometry, DSPConfig(low_hz=500, high_hz=min(5000, self.sample_rate_hz / 2 - 50)))
         return self._processed[k]
 
-    def state(self, cursor: int, costs: CostProfile = CostProfile(), rul_method: str = "exponential") -> dict:
+    def state(
+        self,
+        cursor: int,
+        costs: CostProfile = CostProfile(),
+        rul_method: str = "exponential",
+        *,
+        maintenance_cursor: int | None = None,
+    ) -> dict:
         # No loop ever runs beyond cursor: this is the core replay leakage invariant.
         prefix = [self._process(i) for i in range(cursor + 1)]
-        features = np.vstack([x.feature.values() for x in prefix])
+        effective_start = maintenance_cursor if (maintenance_cursor is not None and 0 < maintenance_cursor <= cursor) else 0
+        segment = prefix[effective_start:]
+        features = np.vstack([x.feature.values() for x in segment])
         if len(features) < self.baseline_count:
             return {
                 "cursor": cursor, "asof_hours": cursor * self.time_scale_hours,
@@ -60,6 +69,8 @@ class ReplayEngine:
                 "onset_threshold": None, "rul_median_hours": None,
                 "rul_lower_hours": None, "rul_upper_hours": None,
                 "rul_method": "pending_baseline", "calibration_count": 0,
+                "sample_rate_hz": self.sample_rate_hz, "baseline_count": self.baseline_count,
+                "calibration_excluded_bearing": True, "maintenance_cursor": effective_start or None,
                 "recommended_service_at_hours": None, "service_in_hours": None,
                 "lead_time_hours": self.planned_service_lead_hours, "expected_cost": None,
                 "cost_of_waiting_3_days": None, "money_saved_vs_waiting": None,
@@ -68,20 +79,21 @@ class ReplayEngine:
         model = HealthIndexModel(baseline_count=self.baseline_count).fit_baseline(features)
         model.calibrate_failure_threshold(np.array([self.calibrated_threshold]))
         raw, hi = model.transform(features)
-        onset, onset_threshold = OnsetDetector().detect(hi, self.baseline_count)
+        onset_rel, onset_threshold = OnsetDetector().detect(hi, self.baseline_count)
+        onset = (onset_rel + effective_start) if onset_rel is not None else None
         age = cursor * self.time_scale_hours
-        fallback = naive_rul(self.mean_training_life * self.time_scale_hours, age)
+        seg_age = (cursor - effective_start) * self.time_scale_hours
+        fallback = naive_rul(self.mean_training_life * self.time_scale_hours, seg_age)
+        seg_times = (np.arange(len(hi)) + effective_start) * self.time_scale_hours
         if onset is not None and hi[-1] >= 1.0:
             from app.rul.exponential import RULPrediction
             prediction = RULPrediction(0.0, age, "exponential_threshold_crossed", reliable=True)
         elif onset is not None:
-            prediction = fit_exponential_rul(np.arange(len(hi)) * self.time_scale_hours, hi, age, fallback=fallback)
+            prediction = fit_exponential_rul(seg_times, hi, age, fallback=fallback)
         else:
             prediction = fallback
         if rul_method == "foundation":
-            prediction = estimate_foundation_rul(
-                np.arange(len(hi)) * self.time_scale_hours, hi, age, fallback=prediction,
-            )
+            prediction = estimate_foundation_rul(seg_times, hi, age, fallback=prediction)
         interval = self.calibration.interval(prediction.median, self.mean_training_life * self.time_scale_hours, .90)
         upper_finite = interval.upper if np.isfinite(interval.upper) else max(interval.median * 2, 1.0)
         distribution = FailureDistribution(age + interval.lower, age + interval.median, age + upper_finite)
@@ -95,13 +107,19 @@ class ReplayEngine:
             status = Status.ALERT
         elif onset is not None:
             status = Status.WATCH
-        current_feature = prefix[-1].feature
-        baseline_feature = prefix[0:self.baseline_count]
+        current_feature = segment[-1].feature
+        baseline_feature = segment[0:self.baseline_count]
         baseline_rms = float(np.mean([item.feature.rms for item in baseline_feature]))
         baseline_envelope = float(np.mean([item.feature.broadband_envelope_energy for item in baseline_feature]))
         band_names = {name for item in baseline_feature for name in item.feature.fault_band_energy}
         baseline_bands = {name: float(np.mean([item.feature.fault_band_energy.get(name, 0.0) for item in baseline_feature])) for name in band_names}
         location = localise_fault(current_feature.fault_band_energy, baseline_bands) if band_names else None
+        if location and "ftf" in band_names:
+            ftf_now = float(current_feature.fault_band_energy.get("ftf", 0.0))
+            ftf_base = float(baseline_bands.get("ftf", 0.0))
+            scores_with_ftf = {**location.scores, "ftf": max(0.0, ftf_now - ftf_base) / max(ftf_base, 1e-12)}
+        else:
+            scores_with_ftf = location.scores if location else {}
         delay_cost = distribution.expected_cost(service_at + 72.0, costs, self.mean_training_life * self.time_scale_hours)
         money_saved = max(0.0, delay_cost - expected_cost)
         return {
@@ -111,11 +129,16 @@ class ReplayEngine:
             "rul_upper_hours": interval.upper, "rul_method": prediction.method,
             "challenger_status": prediction.status,
             "model_quantiles": list(prediction.quantiles) if prediction.quantiles else None,
-            "calibration_count": interval.calibration_count, "recommended_service_at_hours": service_at,
+            "calibration_count": interval.calibration_count,
+            "sample_rate_hz": self.sample_rate_hz,
+            "baseline_count": self.baseline_count,
+            "calibration_excluded_bearing": True,
+            "maintenance_cursor": effective_start or None,
+            "recommended_service_at_hours": service_at,
             "service_in_hours": service_in_hours, "lead_time_hours": self.planned_service_lead_hours,
             "expected_cost": expected_cost, "cost_of_waiting_3_days": delay_cost,
             "money_saved_vs_waiting": money_saved, "cost_curve": curve,
-            "localisation": {"location": location.location, "scores": location.scores, "margin": location.margin} if location else {"location": "unresolved", "scores": {}, "margin": 0.0},
+            "localisation": {"location": location.location, "scores": scores_with_ftf, "margin": location.margin} if location else {"location": "unresolved", "scores": {}, "margin": 0.0},
             "evidence": {
                 "rms": current_feature.rms,
                 "rms_multiple_of_baseline": current_feature.rms / max(baseline_rms, 1e-12),

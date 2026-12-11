@@ -7,7 +7,7 @@ services:
     ports: ["8000:8000"]
     volumes: [".:/app"]
   web:
-    build: ./web
+    build: ./frontend-v2
     environment: {NEXT_PUBLIC_API_URL: http://api:8000}
     ports: ["3000:3000"]
     depends_on: [api]

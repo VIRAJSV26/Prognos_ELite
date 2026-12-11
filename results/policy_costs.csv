@@ -1,0 +1,4 @@
+scenario,c_failure,run_to_failure,fixed_calendar_70pct,cost_optimal,bearing_count,data_source
+c_failure_0.5x,60000.0,9180000.0,5175000.0,1615000.0,17,REAL FEMTO
+c_failure_1.0x,120000.0,10200000.0,5655000.0,1615000.0,17,REAL FEMTO
+c_failure_2.0x,240000.0,12240000.0,6615000.0,1615000.0,17,REAL FEMTO

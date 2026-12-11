@@ -1,0 +1,5 @@
+bearing_id,dataset,true_component,predicted_component,matched
+IMS_1st_B3,REAL IMS,bpfi,bpfi,True
+IMS_1st_B4,REAL IMS,bsf,bpfi,False
+IMS_2nd_B1,REAL IMS,bpfo,bpfo,True
+IMS_3rd_B3,REAL IMS,bpfo,bpfo,True

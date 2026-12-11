@@ -11,7 +11,7 @@ def test_api_state_is_consistent_and_benchmark_is_honest():
     second = client.get("/machines/synthetic-001/state", params={"asof": 30})
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json()
-    assert first.json()["cost_of_waiting_3_days"] >= 0
+    assert first.json()["cost_of_waiting_6_hours"] >= 0
     assert client.get("/benchmark").json()["status"] in ("unavailable", "measured")
     assert "recommended_service_at_hours" in client.get("/machines/synthetic-001/export", params={"asof": 30}).text
 

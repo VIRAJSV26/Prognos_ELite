@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.conformal import ConformalCalibrator
-from app.decision import FailureDistribution, optimize_service
+from app.decision import FailureDistribution, optimize_service, realized_policy_cost
 from app.domain import BearingGeometry, CostProfile, Snapshot
 from app.dsp import DSPConfig, process_snapshot
 from app.health import HealthIndexModel, OnsetDetector
@@ -142,17 +142,15 @@ def _simulate_policies(
     """Simulate Run-to-Failure, Fixed-Calendar (50-90%), and Cost-Optimal policies causally."""
     n = len(features)
     true_fail_h = (n - 1) * dt_hours
-    planned_total = costs.planned + costs.planned_hours * costs.downtime_per_hour
-    unplanned_total = costs.failure + costs.unplanned_hours * costs.downtime_per_hour
 
-    # 1. Run-to-failure
-    rtf_cost = unplanned_total
+    # 1. Run-to-failure (same realized_policy_cost function as live engine)
+    rtf_cost = realized_policy_cost(None, true_fail_h, costs, mean_training_life)
 
     # 2. Fixed calendar sweep 50%..90% of mean_training_life
     fixed_sweep: dict[str, float] = {}
     for pct in (0.50, 0.60, 0.70, 0.80, 0.90):
         sched = pct * mean_training_life
-        fixed_sweep[f"{int(pct * 100)}pct"] = planned_total if sched < true_fail_h else unplanned_total
+        fixed_sweep[f"{int(pct * 100)}pct"] = realized_policy_cost(sched, true_fail_h, costs, mean_training_life)
 
     # 3. Cost-optimal causal policy (Prognos)
     model = HealthIndexModel(baseline_count=BASELINE_COUNT).fit_baseline(features[:BASELINE_COUNT])
@@ -180,12 +178,8 @@ def _simulate_policies(
             ours_service_h = svc_at
             break
 
-    if ours_service_h is not None and ours_service_h < true_fail_h:
-        ours_cost = planned_total
-        ours_prevented = True
-    else:
-        ours_cost = unplanned_total
-        ours_prevented = False
+    ours_cost = realized_policy_cost(ours_service_h, true_fail_h, costs, mean_training_life)
+    ours_prevented = ours_service_h is not None and ours_service_h < true_fail_h
 
     return {
         "run_to_failure": float(rtf_cost),

@@ -72,9 +72,7 @@ export function ProvenanceDrawer({ state, machineId }: { state: State; machineId
               </div>
               <div className="flex justify-between py-2.5">
                 <span className="text-muted">Baseline Window</span>
-                <span className="text-ink">
-                  {state.baseline_count ?? 20} snapshots ({state.maintenance_cursor ? `post-maint @ h${state.maintenance_cursor}` : "hours 0–19"})
-                </span>
+                <span className="text-ink">{state.baseline_count ?? 20} snapshots (hours 0–19)</span>
               </div>
               <div className="flex justify-between py-2.5">
                 <span className="text-muted">Conformal Calibration Residuals</span>

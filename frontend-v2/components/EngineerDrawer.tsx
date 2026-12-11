@@ -1,45 +1,25 @@
 "use client";
 
 import { useEffect } from "react";
-import { apiBase, formatInr, formatRaceLabel, thermalColor, type Spectrum, type State } from "@/lib/api";
+import { formatInr, formatRaceLabel, thermalColor, type Spectrum, type State } from "@/lib/api";
 import { Term } from "./Term";
-
-export type MaintenanceEvent = {
-  cursor: number;
-  note: string;
-  prevStatus: string;
-};
 
 export function EngineerDrawer({
   open,
   onClose,
-  machineId,
   state,
   waveform,
   spectrum,
-  rulMethod,
-  onRulMethodChange,
   costs,
   onCostsChange,
-  maintenanceCursor,
-  maintenanceLog,
-  onLogMaintenance,
-  onResetMaintenance,
 }: {
   open: boolean;
   onClose: () => void;
-  machineId: string;
   state: State;
   waveform?: number[];
   spectrum?: Spectrum;
-  rulMethod: "exponential" | "foundation";
-  onRulMethodChange: (method: "exponential" | "foundation") => void;
   costs: Record<string, number>;
   onCostsChange: (next: Record<string, number>) => void;
-  maintenanceCursor: number | null;
-  maintenanceLog: MaintenanceEvent[];
-  onLogMaintenance: () => void;
-  onResetMaintenance: () => void;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -60,7 +40,6 @@ export function EngineerDrawer({
     ? Object.entries(scores).reduce((a, b) => (b[1] > a[1] ? b : a), ["", -1])
     : null;
 
-  // Build SVG waveform path
   const wavePath = (() => {
     if (!waveform?.length) return "";
     const maxAbs = Math.max(0.05, ...waveform.map(v => Math.abs(v)));
@@ -73,7 +52,6 @@ export function EngineerDrawer({
       .join(" ");
   })();
 
-  // Build SVG envelope spectrum (0..600 Hz)
   const specData = (() => {
     if (!spectrum) return { cur: "", base: "", maxHz: 600, markers: [] as [string, number][] };
     const maxHz = 600;
@@ -97,24 +75,6 @@ export function EngineerDrawer({
     return { cur: toPath(1), base: toPath(2), maxHz, markers };
   })();
 
-  // Build Expected Cost Trade-Off Curve ("Act Now" vs "Defer to Window")
-  const curve = state.cost_curve ?? [];
-  const costCurveSvg = (() => {
-    if (curve.length < 2) return null;
-    const minT = curve[0][0];
-    const maxT = Math.max(minT + 1, curve[curve.length - 1][0]);
-    const minC = Math.min(...curve.map(p => p[1]));
-    const maxC = Math.max(minC + 1, ...curve.map(p => p[1]));
-    const xOf = (t: number) => 8 + ((t - minT) / (maxT - minT)) * 364;
-    const yOf = (c: number) => 66 - ((c - minC) / (maxC - minC)) * 54;
-    const d = curve.map(([t, c], i) => `${i === 0 ? "M" : "L"}${xOf(t).toFixed(1)},${yOf(c).toFixed(1)}`).join(" ");
-    const opt = curve.reduce((best, p) => (p[1] < best[1] ? p : best), curve[0]);
-    const actNow = curve[0];
-    const deferEnd = curve[curve.length - 1];
-    const midDefer = curve[Math.floor(curve.length * 0.65)];
-    return { d, opt, actNow, midDefer, deferEnd, xOpt: xOf(opt[0]), yOpt: yOf(opt[1]) };
-  })();
-
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-bg/70" onClick={onClose}>
       <aside
@@ -127,7 +87,7 @@ export function EngineerDrawer({
         <div className="flex items-center justify-between border-b border-hairline pb-3">
           <div>
             <p className="font-mono text-[10px] uppercase tracking-wider text-cool">Engineer Diagnostics</p>
-            <h2 className="text-base font-semibold">Spectrum, Attribution, Costs &amp; Maintenance</h2>
+            <h2 className="text-base font-semibold">Waveform, Spectrum, Attribution &amp; Costs</h2>
           </div>
           <button
             type="button"
@@ -214,114 +174,11 @@ export function EngineerDrawer({
           </svg>
         </div>
 
-        {/* 3. Expected Cost Trade-Off Curve ("Act Now" vs "Defer to Window") */}
-        <div className="mt-3 border border-hairline bg-bg p-3 rounded-[2px]">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
-            Expected Cost Trade-Off (Act Now vs Defer)
-          </p>
-          {costCurveSvg ? (
-            <>
-              <svg viewBox="0 0 380 74" className="mt-1.5 h-18 w-full">
-                <path d={costCurveSvg.d} fill="none" stroke="#F5B83D" strokeWidth="1.8" />
-                <circle cx={costCurveSvg.xOpt} cy={costCurveSvg.yOpt} r="3.5" fill="#2DD4BF" />
-              </svg>
-              <div className="mt-1.5 grid grid-cols-3 gap-1.5 font-mono text-[10px]">
-                <div className="border border-hairline bg-surface p-1.5 rounded-[2px]">
-                  <span className="text-muted block">Act Now (h{costCurveSvg.actNow[0].toFixed(0)})</span>
-                  <strong className="text-ink">{formatInr(costCurveSvg.actNow[1])}</strong>
-                </div>
-                <div className="border border-cool/50 bg-cool/10 p-1.5 rounded-[2px]">
-                  <span className="text-cool block">Optimal (h{costCurveSvg.opt[0].toFixed(1)})</span>
-                  <strong className="text-ink">{formatInr(costCurveSvg.opt[1])}</strong>
-                </div>
-                <div className="border border-ember/50 bg-ember/10 p-1.5 rounded-[2px]">
-                  <span className="text-ember block">Defer (h{costCurveSvg.deferEnd[0].toFixed(1)})</span>
-                  <strong className="text-ink">{formatInr(costCurveSvg.deferEnd[1])}</strong>
-                </div>
-              </div>
-            </>
-          ) : (
-            <p className="mt-1.5 font-mono text-[11px] text-muted">Cost curve unlocks after 20-hour baseline.</p>
-          )}
-        </div>
-
-        {/* 4. Closed-Loop Log Maintenance / Reset Baseline */}
-        <div className="mt-3 border border-hairline bg-bg p-3 rounded-[2px]">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-wider text-cool">
-                Closed-Loop Overhaul Replay
-              </p>
-              <p className="text-[11px] text-muted">
-                Preserve hours 0–{Math.max(0, state.cursor - 1)} &amp; start fresh baseline from h{state.cursor}.
-              </p>
-            </div>
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={onLogMaintenance}
-                className="border border-cool bg-cool/15 px-2.5 py-1 font-mono text-[10px] text-cool rounded-[2px]"
-              >
-                Log Maint @ h{state.cursor}
-              </button>
-              {maintenanceCursor !== null && (
-                <button
-                  type="button"
-                  onClick={onResetMaintenance}
-                  className="border border-hairline px-2 py-1 font-mono text-[10px] text-muted hover:text-ink rounded-[2px]"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
-          {maintenanceLog.length > 0 && (
-            <ul className="mt-2 space-y-1 border-t border-hairline pt-2 font-mono text-[10px] text-muted">
-              {maintenanceLog.map((ev, i) => (
-                <li key={i}>
-                  [h{ev.cursor}] {ev.note} (prior: {ev.prevStatus})
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* 5. RUL Model + Trajectory Exports */}
-        <div className="mt-3 border border-hairline bg-bg p-3 rounded-[2px] space-y-2.5">
-          <label className="block font-mono text-[10px] uppercase tracking-wider text-muted">
-            RUL Forecasting Model
-            <select
-              aria-label="RUL model"
-              value={rulMethod}
-              onChange={e => onRulMethodChange(e.target.value as "exponential" | "foundation")}
-              className="mt-1 w-full border border-hairline bg-surface px-2.5 py-1.5 font-mono text-xs text-ink rounded-[2px]"
-            >
-              <option value="exponential">Exponential (guarded trailing fit)</option>
-              <option value="foundation">Chronos-T5 Tiny (experimental)</option>
-            </select>
-          </label>
-          <div className="flex gap-2">
-            <a
-              href={`${apiBase}/api/machines/${machineId}/export_trajectory?asof=${state.cursor}&format=csv${maintenanceCursor ? `&maintenance_cursor=${maintenanceCursor}` : ""}`}
-              className="flex-1 border border-hairline bg-surface py-1.5 text-center font-mono text-[11px] text-ink hover:border-cool rounded-[2px]"
-            >
-              Export Trajectory CSV
-            </a>
-            <a
-              href={`${apiBase}/api/machines/${machineId}/export_trajectory?asof=${state.cursor}&format=json${maintenanceCursor ? `&maintenance_cursor=${maintenanceCursor}` : ""}`}
-              download={`${machineId}-trajectory-h${state.cursor}.json`}
-              className="flex-1 border border-hairline bg-surface py-1.5 text-center font-mono text-[11px] text-ink hover:border-cool rounded-[2px]"
-            >
-              Export Trajectory JSON
-            </a>
-          </div>
-        </div>
-
-        {/* 6. Cost Sliders */}
+        {/* 3. Cost Sliders */}
         <div className="mt-3 border border-hairline bg-bg p-3 rounded-[2px]">
           <div className="mb-2 flex items-center justify-between">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
-              Cost Assumptions (Editable)
+              Cost Assumptions (illustrative costs)
             </span>
             <button
               type="button"

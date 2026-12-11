@@ -18,8 +18,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-cool" aria-hidden="true" />
               PROGNOS
             </a>
-            <span className="hidden sm:inline-block border border-hairline bg-surface px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-cool rounded-[2px]">
-              SYNTHETIC · CAUSAL REPLAY
+            <span className="hidden sm:inline-block border border-hairline bg-surface px-2 py-0.5 font-mono text-[11px] text-muted rounded-[2px]">
+              Synthetic simulator fixture
             </span>
           </div>
           <nav aria-label="Primary navigation" className="flex items-center gap-5 text-xs font-medium text-muted">

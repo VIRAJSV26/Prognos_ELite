@@ -23,6 +23,9 @@ export default async function BenchmarkPage() {
     ? Math.max(policies.run_to_failure, policies.fixed_calendar_70pct, policies.cost_optimal, 1)
     : 1;
   const chronos = payload.methods?.foundation_chronos;
+  const loc = payload.localisation;
+  const imsMatched = loc?.ims_rows ? loc.ims_rows.filter(r => r.matched).length : 0;
+  const imsTotal = loc?.ims_rows?.length ?? 0;
 
   return (
     <main className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 space-y-6">
@@ -32,7 +35,7 @@ export default async function BenchmarkPage() {
             Measured Benchmark &amp; Calibration · Seed {payload.seed ?? "—"} · Commit {payload.git_commit ?? "—"}
           </p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink">
-            {unavailable ? "Benchmark Not Run" : `Measured Benchmark · ${payload.dataset?.toUpperCase()}`}
+            {unavailable ? "Benchmark Not Run" : `Real FEMTO & IMS Results · ${payload.dataset?.toUpperCase()}`}
           </h1>
           <p className="mt-1 text-sm text-muted">
             {unavailable ? (payload.reason ?? "Run `make benchmark` to evaluate installed datasets.") : `Generated ${payload.generated_at}`}
@@ -81,8 +84,8 @@ export default async function BenchmarkPage() {
             <DataTag tag="REAL IMS" />
           </div>
           <p className="mt-2 font-mono text-xl font-semibold text-ink">
-            {payload.localisation?.ims_match_rate !== null && payload.localisation?.ims_match_rate !== undefined
-              ? `${(payload.localisation.ims_match_rate * 100).toFixed(1)}%`
+            {loc?.ims_match_rate !== null && loc?.ims_match_rate !== undefined
+              ? `${imsMatched} of ${imsTotal} (${(loc.ims_match_rate * 100).toFixed(0)}%)`
               : `not run · ${payload.ims_transfer?.command ?? "make benchmark"}`}
           </p>
         </div>
@@ -92,7 +95,9 @@ export default async function BenchmarkPage() {
         {/* Policy Cost Bars + Sensitivity */}
         <section className="border border-hairline bg-surface p-5 rounded-[2px]">
           <div className="flex items-center justify-between">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-muted">Policy Cost Comparison</p>
+            <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Policy Cost Comparison (illustrative costs)
+            </p>
             <DataTag tag={policies?.data_source ?? "REAL FEMTO"} />
           </div>
           {!policies ? (
@@ -189,7 +194,7 @@ export default async function BenchmarkPage() {
                 <th className="py-2 pr-4">Data Tag</th>
                 <th className="py-2 pr-4">RUL MAE</th>
                 <th className="py-2 pr-4">PHM Score</th>
-                <th className="py-2">90% Hit</th>
+                <th className="py-2">90% Target Hit</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
@@ -219,6 +224,9 @@ export default async function BenchmarkPage() {
             </tbody>
           </table>
         </div>
+        <p className="mt-4 border-t border-hairline pt-3 font-mono text-[11px] text-muted">
+          Cost accounting footnote (illustrative costs): Policies include planned service + planned downtime + wasted-life penalty (C_planned × unused_life / mean_life) when serviced before failure, or failure repair + unplanned downtime when failure occurs first.
+        </p>
       </section>
     </main>
   );

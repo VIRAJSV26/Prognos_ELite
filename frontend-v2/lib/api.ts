@@ -1,4 +1,5 @@
 export const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+export const WAIT_H = 6;
 
 export async function getJson<T>(path: string): Promise<T> {
   const route = path.startsWith("/api/") ? path : `/api${path}`;
@@ -32,7 +33,6 @@ export type State = {
   sample_rate_hz?: number;
   baseline_count?: number;
   calibration_excluded_bearing?: boolean;
-  maintenance_cursor?: number | null;
   rul_median_hours: number | null;
   rul_lower_hours: number | null;
   rul_upper_hours: number | null;
@@ -40,7 +40,8 @@ export type State = {
   service_in_hours?: number | null;
   lead_time_hours?: number;
   expected_cost: number | null;
-  cost_of_waiting_3_days: number | null;
+  wait_hours?: number;
+  cost_of_waiting_6_hours: number | null;
   money_saved_vs_waiting?: number | null;
   cost_curve: [number, number][];
   localisation?: { location: string; scores: Record<string, number>; margin: number };
@@ -93,9 +94,9 @@ export type BenchmarkPayload = {
   bearings?: { bearing_id: string; mae: number; phm_score: number; coverage: number; data_source: string }[];
 };
 
-const COOL: [number, number, number] = [45, 212, 191];  // #2DD4BF
-const AMBER: [number, number, number] = [245, 184, 61]; // #F5B83D
-const EMBER: [number, number, number] = [255, 90, 54];  // #FF5A36
+const COOL: [number, number, number] = [45, 212, 191];
+const AMBER: [number, number, number] = [245, 184, 61];
+const EMBER: [number, number, number] = [255, 90, 54];
 
 function lerpRgb(a: [number, number, number], b: [number, number, number], t: number): string {
   const c = Math.max(0, Math.min(1, t));
@@ -105,7 +106,6 @@ function lerpRgb(a: [number, number, number], b: [number, number, number], t: nu
   return `#${((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1)}`;
 }
 
-/** Single thermal ramp across the entire application: Cool Teal -> Amber -> Ember. */
 export function thermalColor(hi: number | null | undefined): string {
   const v = Math.max(0, Math.min(1, hi ?? 0));
   return v <= 0.5 ? lerpRgb(COOL, AMBER, v * 2) : lerpRgb(AMBER, EMBER, (v - 0.5) * 2);
@@ -135,6 +135,14 @@ export function formatRaceLabel(loc: string | undefined): string {
   return "Baseline nominal";
 }
 
+export function waitingCostAtRisk(state: State): number {
+  if (state.recommended_service_at_hours === null) return 0;
+  return Math.max(
+    0,
+    state.money_saved_vs_waiting ?? ((state.cost_of_waiting_6_hours ?? 0) - (state.expected_cost ?? 0)),
+  );
+}
+
 export function buildVerdict(state: State, machineName: string): {
   sentence: string;
   summaryLine: string;
@@ -160,11 +168,8 @@ export function buildVerdict(state: State, machineName: string): {
   const lo = state.rul_lower_hours;
   const hi = state.rul_upper_hours;
   const svcIn = Math.max(0, state.service_in_hours ?? state.recommended_service_at_hours - asof);
-  const saved = Math.max(
-    0,
-    state.money_saved_vs_waiting ?? ((state.cost_of_waiting_3_days ?? 0) - (state.expected_cost ?? 0)),
-  );
-  const costPerHour = saved / 72;
+  const saved = waitingCostAtRisk(state);
+  const costPerHour = saved / WAIT_H;
   const savedStr = formatCompactInr(saved);
   const winStr = `${lo.toFixed(1)}–${hi.toFixed(1)} h`;
 
@@ -181,7 +186,7 @@ export function buildVerdict(state: State, machineName: string): {
   if (state.status === "Critical") {
     const act = svcIn <= 0.4 ? "Service immediately" : `Service within ${svcIn.toFixed(1)} h`;
     return {
-      sentence: `${racePhrase} Likely to fail in ${winStr}. ${act} to save ${savedStr}.`,
+      sentence: `${racePhrase} 90% target window ${winStr}. ${act} to save ${savedStr} if we wait ${WAIT_H} h.`,
       summaryLine: `${racePhrase} ${act}; saves ${savedStr}.`,
       saved,
       costPerHour,
@@ -190,7 +195,7 @@ export function buildVerdict(state: State, machineName: string): {
   }
   if (state.status === "Alert") {
     return {
-      sentence: `${racePhrase} Likely to fail in ${winStr}. Service within ${svcIn.toFixed(1)} h to save ${savedStr}.`,
+      sentence: `${racePhrase} 90% target window ${winStr}. Service within ${svcIn.toFixed(1)} h to save ${savedStr} vs waiting ${WAIT_H} h.`,
       summaryLine: `${racePhrase} Service within ${svcIn.toFixed(1)} h.`,
       saved,
       costPerHour,
@@ -199,7 +204,7 @@ export function buildVerdict(state: State, machineName: string): {
   }
   if (state.status === "Watch") {
     return {
-      sentence: `Early wear onset detected. Likely to fail in ${winStr}. Plan service in ${svcIn.toFixed(1)} h to save ${savedStr}.`,
+      sentence: `Early wear onset detected. 90% target window ${winStr}. Plan service in ${svcIn.toFixed(1)} h.`,
       summaryLine: `Early onset · plan service in ${svcIn.toFixed(1)} h.`,
       saved,
       costPerHour,
@@ -207,7 +212,7 @@ export function buildVerdict(state: State, machineName: string): {
     };
   }
   return {
-    sentence: `Operating within baseline. Expected runway ${winStr}. Next scheduled check in ${svcIn.toFixed(1)} h.`,
+    sentence: `Operating within baseline. 90% target window ${winStr}. Next scheduled check in ${svcIn.toFixed(1)} h.`,
     summaryLine: `Nominal · next check in ${svcIn.toFixed(1)} h.`,
     saved,
     costPerHour,
@@ -224,9 +229,9 @@ export const GLOSSARY: Record<string, { title: string; body: string }> = {
     title: "Remaining Useful Life (RUL)",
     body: "Hours left before crossing the failure threshold under current load, derived causally from snapshots 0..k.",
   },
-  "90% Window": {
-    title: "90% Conformal Interval",
-    body: "Lower-to-upper hour range from empirical relative residuals that narrows as failure draws closer.",
+  "90% target window": {
+    title: "90% Target Conformal Window",
+    body: "Lower-to-upper hour range targeting 90% coverage from empirical relative residuals; measured coverage is below nominal on limited calibration bearings.",
   },
   Onset: {
     title: "Sustained Onset",

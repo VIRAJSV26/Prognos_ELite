@@ -46,3 +46,13 @@ def test_status_and_decision_derive_from_same_rul_window_and_stay_consistent():
             assert lower < state["lead_time_hours"] or state["service_in_hours"] < state["lead_time_hours"]
         if state["status"] in ("Watch", "Alert"):
             assert lower >= state["lead_time_hours"]
+
+
+def test_higher_failure_cost_never_moves_service_later():
+    from app.domain import CostProfile
+    eng = _engine()
+    for cursor in (25, 38, 44, 48):
+        s_half = eng.state(cursor, CostProfile(failure=60_000))["recommended_service_at_hours"]
+        s_one = eng.state(cursor, CostProfile(failure=120_000))["recommended_service_at_hours"]
+        s_two = eng.state(cursor, CostProfile(failure=240_000))["recommended_service_at_hours"]
+        assert s_two <= s_one <= s_half

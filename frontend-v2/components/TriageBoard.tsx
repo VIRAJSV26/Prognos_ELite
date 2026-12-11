@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { buildVerdict, formatInr, getJson, statusColor, thermalColor, type Machine } from "@/lib/api";
+import { buildVerdict, formatInr, getJson, statusColor, thermalColor, waitingCostAtRisk, type Machine } from "@/lib/api";
 import { ExplainDrawer } from "./ExplainDrawer";
 import { Term } from "./Term";
 
@@ -40,9 +40,6 @@ function MiniRunway({ machine }: { machine: Machine }) {
 export function TriageBoard({ initialMachines }: { initialMachines: Machine[] }) {
   const [frames, setFrames] = useState<Record<string, Machine[]> | null>(null);
   const [asof, setAsof] = useState<number>(initialMachines[0]?.fleet_asof ?? 48);
-  const [simOpen, setSimOpen] = useState(false);
-  const [bays, setBays] = useState(1);
-  const [leadHours, setLeadHours] = useState(1.5);
 
   useEffect(() => {
     let active = true;
@@ -58,7 +55,7 @@ export function TriageBoard({ initialMachines }: { initialMachines: Machine[] })
 
   const machines = frames?.[String(asof)] ?? initialMachines;
 
-  const { actNow, watch, healthy, urgentSixHours } = useMemo(() => {
+  const { actNow, watch, healthy, urgentSixHours, actNowWaitRisk } = useMemo(() => {
     const sorted = [...machines].sort(
       (a, b) => (a.state.rul_lower_hours ?? Infinity) - (b.state.rul_lower_hours ?? Infinity),
     );
@@ -66,36 +63,9 @@ export function TriageBoard({ initialMachines }: { initialMachines: Machine[] })
     const w = sorted.filter(m => m.state.status === "Watch");
     const h = sorted.filter(m => m.state.status === "Healthy");
     const within6 = act.filter(m => (m.state.service_in_hours ?? Infinity) <= 6).length;
-    return { actNow: act, watch: w, healthy: h, urgentSixHours: within6 };
+    const risk6h = act.reduce((sum, m) => sum + waitingCostAtRisk(m.state), 0);
+    return { actNow: act, watch: w, healthy: h, urgentSixHours: within6, actNowWaitRisk: risk6h };
   }, [machines]);
-
-  // Greedy earliest-deadline dispatch simulation across Act now + Watch pumps
-  const dispatchPlan = useMemo(() => {
-    const queue = [...actNow, ...watch];
-    const bayFreeAt = Array.from({ length: bays }, () => 0);
-    const assignments: Record<string, { bay: number; start: number; cleared: boolean }> = {};
-    let preventedSavings = 0;
-
-    for (const m of queue) {
-      let bestBay = 0;
-      for (let b = 1; b < bays; b++) {
-        if (bayFreeAt[b] < bayFreeAt[bestBay]) bestBay = b;
-      }
-      const start = Math.max(leadHours, bayFreeAt[bestBay]);
-      const deadline = m.state.rul_lower_hours ?? Infinity;
-      const cleared = start <= deadline;
-      bayFreeAt[bestBay] = start + 2.0; // 2h planned swap
-      assignments[m.id] = { bay: bestBay + 1, start, cleared };
-      if (cleared) {
-        preventedSavings += Math.max(
-          0,
-          m.state.money_saved_vs_waiting ?? ((m.state.cost_of_waiting_3_days ?? 0) - (m.state.expected_cost ?? 0)),
-        );
-      }
-    }
-    const clearedCount = Object.values(assignments).filter(a => a.cleared).length;
-    return { assignments, clearedCount, totalQueue: queue.length, preventedSavings };
-  }, [actNow, watch, bays, leadHours]);
 
   const headline =
     asof < 20
@@ -135,19 +105,6 @@ export function TriageBoard({ initialMachines }: { initialMachines: Machine[] })
                     >
                       {m.state.status}
                     </span>
-                    {simOpen && dispatchPlan.assignments[m.id] && (
-                      <span
-                        className={`border px-1.5 py-0.5 font-mono text-[9px] uppercase rounded-[2px] ${
-                          dispatchPlan.assignments[m.id].cleared
-                            ? "border-cool/40 text-cool"
-                            : "border-ember/50 text-ember"
-                        }`}
-                      >
-                        {dispatchPlan.assignments[m.id].cleared
-                          ? `BAY ${dispatchPlan.assignments[m.id].bay} · +${dispatchPlan.assignments[m.id].start.toFixed(1)}h`
-                          : "LEAD BREACH"}
-                      </span>
-                    )}
                   </div>
                   <span className="font-mono text-xs text-ink whitespace-nowrap">
                     {v.costPerHour > 0 ? `${formatInr(v.costPerHour)}/h` : "—"}
@@ -175,24 +132,25 @@ export function TriageBoard({ initialMachines }: { initialMachines: Machine[] })
       {/* Top Verdict Bar */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline pb-5">
         <div className="max-w-4xl">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-            Fleet Triage · Shared Replay Clock Hour {asof} · <Term k="HI">Thermal Ramp</Term>
-          </p>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-muted">
+            <span>Fleet Triage · Hour {asof} · <Term k="HI">Thermal Ramp</Term></span>
+            <span className="border border-hairline bg-surface px-1.5 py-0.5 text-[10px] text-cool rounded-[2px]">
+              Synthetic simulator fixture
+            </span>
+            <a href="/benchmark" className="text-cool underline underline-offset-4">
+              Real FEMTO and IMS results
+            </a>
+          </div>
           <h1 className="mt-2 text-[44px] md:text-[52px] font-semibold leading-[1.06] tracking-tight text-ink">
             {headline}
           </h1>
+          <p className="mt-2 font-mono text-xs text-muted">
+            Cost at risk if all act-now machines wait 6 h:{" "}
+            <strong className="text-ink">{formatInr(actNowWaitRisk)}</strong>{" "}
+            <span>(illustrative costs)</span>
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            aria-pressed={simOpen}
-            onClick={() => setSimOpen(v => !v)}
-            className={`border px-2.5 py-1 text-xs font-medium rounded-[2px] ${
-              simOpen ? "border-cool bg-cool/15 text-cool" : "border-hairline bg-surface text-ink hover:border-cool"
-            }`}
-          >
-            Dispatch Sim
-          </button>
+        <div className="flex items-center gap-3">
           <label className="flex items-center gap-2.5 border border-hairline bg-surface px-3 py-1.5 font-mono text-xs text-muted rounded-[2px]">
             <span>Clock h{asof}</span>
             <input
@@ -208,52 +166,6 @@ export function TriageBoard({ initialMachines }: { initialMachines: Machine[] })
           <ExplainDrawer mode="triage" />
         </div>
       </div>
-
-      {simOpen && (
-        <section
-          aria-label="Maintenance dispatch simulator"
-          className="mt-4 flex flex-wrap items-center justify-between gap-4 border border-hairline bg-surface px-4 py-3 text-xs rounded-[2px]"
-        >
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-1.5 font-mono">
-              <span className="text-muted">Crew bays:</span>
-              {[1, 2, 3].map(n => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setBays(n)}
-                  className={`border px-2 py-0.5 rounded-[2px] ${
-                    bays === n ? "border-cool bg-cool/15 text-cool" : "border-hairline text-muted hover:text-ink"
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-            <label className="flex items-center gap-2 font-mono text-muted">
-              <span>Parts lead {leadHours.toFixed(1)}h</span>
-              <input
-                aria-label="Parts lead time"
-                type="range"
-                min="0"
-                max="8"
-                step="0.5"
-                value={leadHours}
-                onChange={e => setLeadHours(Number(e.target.value))}
-                className="w-24"
-              />
-            </label>
-          </div>
-          <div className="font-mono">
-            <span className="text-ink">
-              {dispatchPlan.clearedCount} / {dispatchPlan.totalQueue} queued cleared before RUL lower bound
-            </span>
-            <span className="ml-3 text-cool">
-              Saved: {formatInr(dispatchPlan.preventedSavings)}
-            </span>
-          </div>
-        </section>
-      )}
 
       {/* Three Triage Columns: Act now / Watch / Healthy */}
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">

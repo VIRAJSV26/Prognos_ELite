@@ -3,13 +3,11 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { AcousticStethoscope } from "@/components/AcousticStethoscope";
-import { EngineerDrawer, type MaintenanceEvent } from "@/components/EngineerDrawer";
+import { EngineerDrawer } from "@/components/EngineerDrawer";
 import { ExplainDrawer } from "@/components/ExplainDrawer";
-import { FaultLabDrawer, type FaultSandbox } from "@/components/FaultLabDrawer";
 import { FirstVisitTour } from "@/components/FirstVisitTour";
 import { NumberTween } from "@/components/NumberTween";
 import { ProvenanceDrawer } from "@/components/ProvenanceDrawer";
-import { ShiftHandoffModal } from "@/components/ShiftHandoffModal";
 import { Term } from "@/components/Term";
 import { ThermalRunway } from "@/components/ThermalRunway";
 import {
@@ -18,6 +16,7 @@ import {
   formatInr,
   getJson,
   statusColor,
+  WAIT_H,
   type Spectrum,
   type State,
 } from "@/lib/api";
@@ -42,14 +41,6 @@ export default function MachinePage({ params }: { params: { id: string } }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [engineerOpen, setEngineerOpen] = useState(false);
-  const [faultLabOpen, setFaultLabOpen] = useState(false);
-  const [handoffOpen, setHandoffOpen] = useState(false);
-  const [sandbox, setSandbox] = useState<FaultSandbox>({ enabled: false, race: "bpfo", severityHi: 0.75, rmsMult: 2.2 });
-  const [compareId, setCompareId] = useState<string>("");
-  const [compareTimeline, setCompareTimeline] = useState<State[]>([]);
-  const [maintenanceCursor, setMaintenanceCursor] = useState<number | null>(null);
-  const [maintenanceLog, setMaintenanceLog] = useState<MaintenanceEvent[]>([]);
-  const [rulMethod, setRulMethod] = useState<"exponential" | "foundation">("exponential");
   const [costs, setCosts] = useState<Record<string, number>>(DEFAULT_COSTS);
   const [timeline, setTimeline] = useState<State[]>([]);
   const [spectra, setSpectra] = useState<Spectrum[] | null>(null);
@@ -83,7 +74,6 @@ export default function MachinePage({ params }: { params: { id: string } }) {
     };
   }, [params.id]);
 
-  // Batch-load waveform & spectrum only when Engineer drawer opens
   useEffect(() => {
     if (!engineerOpen) return;
     let active = true;
@@ -102,32 +92,13 @@ export default function MachinePage({ params }: { params: { id: string } }) {
     };
   }, [engineerOpen, params.id, spectra, waveforms]);
 
-  useEffect(() => {
-    if (!compareId) {
-      setCompareTimeline([]);
-      return;
-    }
-    let active = true;
-    getJson<State[]>(`/machines/${compareId}/timeline`)
-      .then(d => active && setCompareTimeline(d))
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [compareId]);
-
-  async function recompute(nextCosts = costs, nextMethod = rulMethod, nextMaint: number | null = maintenanceCursor) {
+  async function recompute(nextCosts = costs) {
     try {
-      const q = new URLSearchParams({ rul_method: nextMethod });
-      if (nextMaint !== null) q.set("maintenance_cursor", String(nextMaint));
-      const res = await fetch(
-        `${apiBase}/api/machines/${params.id}/timeline_decision?${q.toString()}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(nextCosts),
-        },
-      );
+      const res = await fetch(`${apiBase}/api/machines/${params.id}/timeline_decision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nextCosts),
+      });
       if (!res.ok) throw new Error(await res.text());
       setTimeline((await res.json()) as State[]);
     } catch (err) {
@@ -135,7 +106,6 @@ export default function MachinePage({ params }: { params: { id: string } }) {
     }
   }
 
-  // Smooth RAF playback
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
@@ -162,7 +132,6 @@ export default function MachinePage({ params }: { params: { id: string } }) {
     return () => cancelAnimationFrame(raf);
   }, [playing, speed]);
 
-  // Keyboard shortcuts: Space play/pause, Left/Right step, [ / ] speed
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -210,32 +179,27 @@ export default function MachinePage({ params }: { params: { id: string } }) {
   const machineName = state.name ?? params.id;
   const verdict = buildVerdict(state, machineName);
   const stColor = statusColor(state.status);
-  const maxMeter = 3000;
+  const maxMeter = 25_000;
   const meterPct = Math.min(100, (verdict.costPerHour / maxMeter) * 100);
-
-  const effectiveHealth = sandbox.enabled ? sandbox.severityHi : state.health_index;
-  const effectiveRms = sandbox.enabled ? sandbox.rmsMult : (state.evidence?.rms_multiple_of_baseline ?? 1);
-  const effectiveFault = sandbox.enabled ? sandbox.race : state.localisation?.location;
-  const compareMachineName = compareTimeline[0]?.name ?? compareId;
+  const failureMult = costs.failure / 120_000;
 
   return (
     <main className="flex h-[calc(100vh-48px)] flex-col overflow-hidden bg-bg">
-      {/* Viewport Stage: 3D Twin fills the background with no card around it */}
       <div className="relative flex-1 min-h-0 overflow-hidden">
         <BearingTwin3D
-          health={effectiveHealth}
+          health={state.health_index}
           cursor={cursor}
           playing={playing}
           speed={speed}
-          rmsMultiple={effectiveRms}
-          faultLocation={effectiveFault}
+          rmsMultiple={state.evidence?.rms_multiple_of_baseline ?? 1}
+          faultLocation={state.localisation?.location}
           presetName={state.preset_name}
-          dataSource={sandbox.enabled ? "SANDBOX OVERRIDE" : (state.data_source ?? "SYNTHETIC")}
+          dataSource={state.data_source ?? "SYNTHETIC"}
           rpm={state.rpm}
           rollerCount={state.roller_count}
         />
 
-        {/* Top-left HUD Overlay: Machine Name, Tag & Hero Verdict */}
+        {/* Top-left HUD Overlay */}
         <div className="pointer-events-none absolute left-4 top-4 z-10 max-w-2xl">
           <div className="pointer-events-auto flex flex-wrap items-center gap-2">
             <a href="/" className="font-mono text-xs text-muted hover:text-ink">
@@ -243,8 +207,8 @@ export default function MachinePage({ params }: { params: { id: string } }) {
             </a>
             <span className="text-muted">/</span>
             <span className="font-mono text-xs font-semibold text-ink">{machineName}</span>
-            <span className="border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-cool rounded-[2px]">
-              {state.data_source ?? "SYNTHETIC"}
+            <span className="border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] text-cool rounded-[2px]">
+              Synthetic simulator fixture
             </span>
             <span
               className="border border-hairline bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider rounded-[2px]"
@@ -262,44 +226,6 @@ export default function MachinePage({ params }: { params: { id: string } }) {
             >
               Engineer
             </button>
-            <button
-              type="button"
-              onClick={() => setFaultLabOpen(v => !v)}
-              className={`border px-2.5 py-1 text-xs font-medium rounded-[2px] ${
-                sandbox.enabled ? "border-amber bg-amber/15 text-amber" : "border-hairline bg-surface text-ink hover:border-cool"
-              }`}
-            >
-              Fault Lab
-            </button>
-            <button
-              type="button"
-              onClick={() => setHandoffOpen(true)}
-              className="border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-cool rounded-[2px]"
-            >
-              Shift Handoff
-            </button>
-            <select
-              aria-label="Compare with another pump"
-              value={compareId}
-              onChange={e => setCompareId(e.target.value)}
-              className="border border-hairline bg-surface px-2 py-1 font-mono text-[11px] text-ink rounded-[2px]"
-            >
-              <option value="">Compare: Off</option>
-              {[
-                { id: "synthetic-001", label: "Demo Pump P-103" },
-                { id: "synthetic-002", label: "Demo Pump P-104" },
-                { id: "synthetic-003", label: "Demo Pump P-105" },
-                { id: "synthetic-004", label: "Demo Pump P-106" },
-                { id: "synthetic-005", label: "Demo Pump P-107" },
-                { id: "synthetic-006", label: "Demo Pump P-108" },
-              ]
-                .filter(m => m.id !== params.id)
-                .map(m => (
-                  <option key={m.id} value={m.id}>
-                    vs {m.label}
-                  </option>
-                ))}
-            </select>
             <ProvenanceDrawer state={state} machineId={params.id} />
             <ExplainDrawer mode="machine" />
             <FirstVisitTour />
@@ -309,13 +235,19 @@ export default function MachinePage({ params }: { params: { id: string } }) {
             {verdict.sentence}
           </h1>
 
-          <div className="mt-4">
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <AcousticStethoscope
-              health={effectiveHealth}
-              rmsMultiple={effectiveRms}
-              faultLocation={effectiveFault}
+              health={state.health_index}
+              rmsMultiple={state.evidence?.rms_multiple_of_baseline ?? 1}
+              faultLocation={state.localisation?.location}
               rpm={state.rpm}
             />
+            <a
+              href="/benchmark"
+              className="pointer-events-auto border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] text-cool hover:border-cool rounded-[2px]"
+            >
+              Real FEMTO and IMS results →
+            </a>
           </div>
         </div>
 
@@ -344,7 +276,7 @@ export default function MachinePage({ params }: { params: { id: string } }) {
 
             <div>
               <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                <Term k="90% Window">90% RUL window</Term>
+                <Term k="90% target window">90% target window</Term>
               </p>
               <p className="mt-1 font-mono text-lg font-medium text-ink">
                 {state.rul_lower_hours === null
@@ -357,37 +289,58 @@ export default function MachinePage({ params }: { params: { id: string } }) {
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-muted">Expected cost</p>
                 <p className="mt-1 font-mono text-sm font-medium text-ink">{formatInr(state.expected_cost)}</p>
+                <p className="font-mono text-[9px] text-muted">illustrative costs</p>
               </div>
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-muted">Saved vs wait</p>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-muted">Saved if we wait {WAIT_H} h</p>
                 <p className="mt-1 font-mono text-sm font-medium text-cool">
                   {state.recommended_service_at_hours === null ? "—" : formatInr(verdict.saved)}
                 </p>
+                <p className="font-mono text-[9px] text-muted">illustrative costs</p>
               </div>
             </div>
 
             <div className="border-t border-hairline pt-3">
               <div className="flex items-baseline justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-muted">Cost of waiting</span>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-muted">If we wait {WAIT_H} h</span>
                 <span className="font-mono text-xs font-semibold text-ember">
                   {verdict.costPerHour > 0 ? `${formatInr(verdict.costPerHour)} / h` : "—"}
                 </span>
               </div>
               <div className="mt-1.5 h-2 w-full border border-hairline bg-bg rounded-[2px]">
-                <div
-                  className="h-full"
-                  style={{ width: `${meterPct}%`, backgroundColor: stColor }}
-                />
+                <div className="h-full" style={{ width: `${meterPct}%`, backgroundColor: stColor }} />
               </div>
             </div>
-          </div>
 
-          <a
-            href={`${apiBase}/machines/${params.id}/export?asof=${cursor}`}
-            className="border border-hairline bg-bg px-3 py-1.5 text-center font-mono text-[11px] text-ink hover:border-cool rounded-[2px]"
-          >
-            Export CSV (hour {cursor})
-          </a>
+            {/* Step 3: Cockpit What-If Failure Cost Slider (x0.5 to x2) */}
+            <div className="border-t border-hairline pt-3">
+              <label className="block font-mono text-[10px] uppercase tracking-wider text-muted">
+                <span className="flex justify-between">
+                  <span>Failure cost ({failureMult.toFixed(2)}×)</span>
+                  <span className="text-ink">{formatInr(costs.failure)}</span>
+                </span>
+                <input
+                  aria-label="Failure cost multiplier"
+                  type="range"
+                  min={60000}
+                  max={240000}
+                  step={15000}
+                  value={costs.failure}
+                  onChange={e => {
+                    const next = { ...costs, failure: Number(e.target.value) };
+                    setCosts(next);
+                    recompute(next);
+                  }}
+                  className="mt-1.5 w-full"
+                />
+                <span className="mt-0.5 flex justify-between text-[9px] text-muted">
+                  <span>×0.5</span>
+                  <span>×1</span>
+                  <span>×2 · illustrative costs</span>
+                </span>
+              </label>
+            </div>
+          </div>
         </aside>
       </div>
 
@@ -408,56 +361,19 @@ export default function MachinePage({ params }: { params: { id: string } }) {
         onCycleSpeed={dir =>
           setSpeed(v => SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(v) + dir))])
         }
-        compareTimeline={compareTimeline}
-        compareName={compareMachineName}
       />
 
-      {/* Engineer, Fault Lab & Shift Handoff Drawers */}
       <EngineerDrawer
         open={engineerOpen}
         onClose={() => setEngineerOpen(false)}
-        machineId={params.id}
         state={state}
         waveform={waveforms?.[cursor]}
         spectrum={spectra?.[cursor]}
-        rulMethod={rulMethod}
-        onRulMethodChange={next => {
-          setRulMethod(next);
-          recompute(costs, next, maintenanceCursor);
-        }}
         costs={costs}
         onCostsChange={next => {
           setCosts(next);
-          recompute(next, rulMethod, maintenanceCursor);
+          recompute(next);
         }}
-        maintenanceCursor={maintenanceCursor}
-        maintenanceLog={maintenanceLog}
-        onLogMaintenance={() => {
-          setMaintenanceCursor(cursor);
-          setMaintenanceLog(prev => [
-            ...prev,
-            { cursor, note: "Overhaul / bearing swap", prevStatus: state.status },
-          ]);
-          recompute(costs, rulMethod, cursor);
-        }}
-        onResetMaintenance={() => {
-          setMaintenanceCursor(null);
-          setMaintenanceLog([]);
-          recompute(costs, rulMethod, null);
-        }}
-      />
-      <FaultLabDrawer
-        open={faultLabOpen}
-        onClose={() => setFaultLabOpen(false)}
-        sandbox={sandbox}
-        onChange={setSandbox}
-      />
-      <ShiftHandoffModal
-        open={handoffOpen}
-        onClose={() => setHandoffOpen(false)}
-        state={state}
-        machineId={params.id}
-        machineName={machineName}
       />
     </main>
   );

@@ -61,8 +61,8 @@ export default function AssumptionsPage() {
             <span className="font-mono text-ink">₹1,20,000</span> failure repair,{" "}
             <span className="font-mono text-ink">₹40,000</span> per hour downtime,{" "}
             <span className="font-mono text-ink">2 h</span> planned and{" "}
-            <span className="font-mono text-ink">12 h</span> unplanned downtime) are illustrative inputs, not
-            measurements from any factory. Change them in Engineer mode to see how the recommended date moves.
+            <span className="font-mono text-ink">12 h</span> unplanned downtime) are illustrative costs, not
+            measurements from any factory. Change them in the right rail or Engineer drawer to see how the recommended date moves.
           </p>
         </section>
 
@@ -77,10 +77,10 @@ export default function AssumptionsPage() {
         <section className="border border-hairline bg-surface p-5 rounded-[2px]">
           <p className="font-mono text-[11px] uppercase tracking-wider text-cool">06 · Uncertainty</p>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            The 90% window uses conformal calibration on held-out bearings. Coverage is approximate and assumes new
-            bearings behave like the calibration bearings. With few calibration bearings it is not a guarantee;
-            measured coverage is shown on the{" "}
-            <a href="/benchmark" className="text-cool underline underline-offset-4">Benchmark</a> page.
+            The 90% target window uses conformal calibration on held-out bearings. Coverage is approximate and assumes new
+            bearings behave like the calibration bearings. With few calibration bearings it is not a guarantee;{" "}
+            <strong className="text-ink">measured coverage is below nominal</strong> (shown on the{" "}
+            <a href="/benchmark" className="text-cool underline underline-offset-4">Benchmark</a> page).
           </p>
         </section>
 

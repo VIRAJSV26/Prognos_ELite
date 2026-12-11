@@ -73,7 +73,7 @@ class ReplayEngine:
                 "calibration_excluded_bearing": True, "maintenance_cursor": effective_start or None,
                 "recommended_service_at_hours": None, "service_in_hours": None,
                 "lead_time_hours": self.planned_service_lead_hours, "expected_cost": None,
-                "cost_of_waiting_3_days": None, "money_saved_vs_waiting": None,
+                "wait_hours": 6.0, "cost_of_waiting_6_hours": None, "money_saved_vs_waiting": None,
                 "cost_curve": [], "evidence": {},
             }
         model = HealthIndexModel(baseline_count=self.baseline_count).fit_baseline(features)
@@ -120,7 +120,8 @@ class ReplayEngine:
             scores_with_ftf = {**location.scores, "ftf": max(0.0, ftf_now - ftf_base) / max(ftf_base, 1e-12)}
         else:
             scores_with_ftf = location.scores if location else {}
-        delay_cost = distribution.expected_cost(service_at + 72.0, costs, self.mean_training_life * self.time_scale_hours)
+        wait_hours = 6.0
+        delay_cost = distribution.expected_cost(service_at + wait_hours, costs, self.mean_training_life * self.time_scale_hours)
         money_saved = max(0.0, delay_cost - expected_cost)
         return {
             "cursor": cursor, "asof_hours": age, "status": status, "health_index": float(hi[-1]),
@@ -136,7 +137,7 @@ class ReplayEngine:
             "maintenance_cursor": effective_start or None,
             "recommended_service_at_hours": service_at,
             "service_in_hours": service_in_hours, "lead_time_hours": self.planned_service_lead_hours,
-            "expected_cost": expected_cost, "cost_of_waiting_3_days": delay_cost,
+            "expected_cost": expected_cost, "wait_hours": wait_hours, "cost_of_waiting_6_hours": delay_cost,
             "money_saved_vs_waiting": money_saved, "cost_curve": curve,
             "localisation": {"location": location.location, "scores": scores_with_ftf, "margin": location.margin} if location else {"location": "unresolved", "scores": {}, "margin": 0.0},
             "evidence": {

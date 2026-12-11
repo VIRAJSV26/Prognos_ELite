@@ -69,3 +69,14 @@ def policy_costs(distribution: FailureDistribution, costs: CostProfile, mean_lif
         "fixed_calendar_70pct": distribution.expected_cost(.7 * mean_life, costs, mean_life),
         "cost_optimal": optimal,
     }
+
+
+def realized_policy_cost(service_time: float | None, failure_time: float, costs: CostProfile, mean_life: float) -> float:
+    """Compute realized policy cost using the exact same cost terms as expected_cost."""
+    costs.validate()
+    planned = costs.planned + costs.planned_hours * costs.downtime_per_hour
+    unplanned = costs.failure + costs.unplanned_hours * costs.downtime_per_hour
+    if service_time is None or failure_time <= service_time:
+        return float(unplanned)
+    unused_life = max(0.0, failure_time - service_time)
+    return float(planned + costs.planned * unused_life / max(mean_life, 1e-9))

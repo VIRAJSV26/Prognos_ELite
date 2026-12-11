@@ -60,24 +60,24 @@ export function ExplainDrawer({ mode }: { mode: "triage" | "machine" }) {
                     <strong className="text-ink">2. Three triage columns:</strong> Pumps are grouped by urgency into <em>Act now</em> (Critical &amp; Alert), <em>Watch</em>, and <em>Healthy</em> at a shared fleet clock.
                   </p>
                   <p>
-                    <strong className="text-ink">3. Cost of waiting:</strong> Shows how much extra expected failure risk accumulates per hour if maintenance is postponed past the recommended window.
+                    <strong className="text-ink">3. Cost if we wait 6 h:</strong> Shows the extra expected failure risk per hour if maintenance waits 6 h past the recommended service window (illustrative costs).
                   </p>
                 </>
               ) : (
                 <>
                   <p>
-                    <strong className="text-ink">1. Verdict &amp; Right Rail:</strong> Summarizes which bearing race is wearing out, the 90% remaining-life window, when to service it, and the money saved compared with waiting 3 days.
+                    <strong className="text-ink">1. Verdict &amp; Right Rail:</strong> Summarizes which bearing race is wearing out, the 90% target window, when to service it, and the money saved if we act now instead of waiting 6 h (illustrative costs).
                   </p>
                   <p>
                     <strong className="text-ink">2. Thermal Runway (bottom):</strong> Drag anywhere on the runway to scrub the replay clock. The 3D bearing, verdict, and costs update using only past snapshots (zero future leakage).
                   </p>
                   <p>
-                    <strong className="text-ink">3. 3D Cutaway &amp; Engineer Drawer:</strong> Metal colour follows Health Index along the thermal ramp. Use Cutaway or Exploded view to inspect the wear pit and defect pulses, or open Engineer for raw waveform and envelope spectrum.
+                    <strong className="text-ink">3. 3D Cutaway &amp; Engineer Drawer:</strong> Metal colour follows Health Index along the thermal ramp. Use Cutaway or Explode to inspect the wear pit and slowed defect pulses, or open Engineer for waveform, envelope spectrum, and cost sliders.
                   </p>
                 </>
               )}
               <p className="border-t border-hairline pt-4 font-mono text-xs text-muted">
-                Data note: Replayed fixtures are SYNTHETIC demo signals (1 snapshot = 1 simulated hour). Costs are editable INR illustrations.
+                Synthetic simulator fixture (1 snapshot = 1 simulated hour). Real FEMTO and IMS benchmark results are on the Benchmark page.
               </p>
             </div>
           </aside>

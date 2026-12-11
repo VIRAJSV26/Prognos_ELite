@@ -169,7 +169,7 @@ def export_trajectory(machine_id: str, asof: int = 48, format: str = "csv", main
             "rul_upper_hours": st["rul_upper_hours"],
             "recommended_service_at_hours": st["recommended_service_at_hours"],
             "expected_cost_inr": st["expected_cost"],
-            "cost_of_waiting_3d_inr": st["cost_of_waiting_3_days"],
+            "cost_of_waiting_6h_inr": st["cost_of_waiting_6_hours"],
             "recommended_action": action,
             "planned_cost_inr": cost_profile.planned,
             "failure_cost_inr": cost_profile.failure,

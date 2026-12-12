@@ -174,9 +174,9 @@ export function EngineerDrawer({
           </svg>
         </div>
 
-        {/* 3. Cost Sliders */}
+        {/* 3. Automated Cost Presets + Optional Manual Sliders */}
         <div className="mt-3 border border-hairline bg-bg p-3 rounded-[2px]">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
               Cost Assumptions (illustrative costs)
             </span>
@@ -191,18 +191,81 @@ export function EngineerDrawer({
                   unplanned_hours: 12,
                 })
               }
-              className="border border-hairline px-2 py-0.5 font-mono text-[10px] text-muted hover:text-ink rounded-[2px]"
+              className="border border-hairline px-2 py-0.5 font-mono text-[10px] text-cool hover:border-cool rounded-[2px]"
             >
-              Reset
+              Auto Default
             </button>
           </div>
+
+          <p className="mb-2 text-[11px] leading-snug text-muted">
+            Don&apos;t know bearing or labor costs? Pick an illustrative machine profile below—the service-by hour updates automatically:
+          </p>
+
+          <div className="mb-3 grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+            {[
+              {
+                label: "Light Pump",
+                preset: { planned: 10000, failure: 50000, downtime_per_hour: 15000, planned_hours: 1, unplanned_hours: 6 },
+              },
+              {
+                label: "Standard (Auto)",
+                preset: { planned: 15000, failure: 120000, downtime_per_hour: 40000, planned_hours: 2, unplanned_hours: 12 },
+              },
+              {
+                label: "Critical Line",
+                preset: { planned: 25000, failure: 250000, downtime_per_hour: 100000, planned_hours: 3, unplanned_hours: 18 },
+              },
+            ].map(item => {
+              const active =
+                costs.planned === item.preset.planned &&
+                costs.failure === item.preset.failure &&
+                costs.downtime_per_hour === item.preset.downtime_per_hour &&
+                costs.planned_hours === item.preset.planned_hours &&
+                costs.unplanned_hours === item.preset.unplanned_hours;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onCostsChange(item.preset)}
+                  className={`border px-2 py-1.5 text-center rounded-[2px] ${
+                    active ? "border-cool bg-cool/15 text-ink" : "border-hairline bg-surface text-muted hover:text-ink"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mb-3 border border-hairline bg-surface px-2.5 py-2 font-mono text-[10px] text-muted rounded-[2px]">
+            Planned stop ≈{" "}
+            <strong className="text-cool">
+              {formatInr(costs.planned + costs.downtime_per_hour * costs.planned_hours)}
+            </strong>{" "}
+            vs Emergency failure ≈{" "}
+            <strong className="text-ember">
+              {formatInr(costs.failure + costs.downtime_per_hour * costs.unplanned_hours)}
+            </strong>
+          </div>
+
           <div className="space-y-2">
             {Object.entries(costs).map(([key, val]) => {
               const isHours = key.includes("hours");
+              const hints: Record<string, string> = {
+                planned: "bearing + labor during planned stop",
+                failure: "emergency repair + secondary damage",
+                downtime_per_hour: "lost output per stopped hour",
+                planned_hours: "scheduled swap duration",
+                unplanned_hours: "breakdown repair duration",
+              };
               return (
                 <label key={key} className="block font-mono text-[11px]">
                   <span className="flex justify-between text-muted">
-                    <span>{key.replaceAll("_", " ")}</span>
+                    <span>
+                      {key.replaceAll("_", " ")}
+                      {hints[key] ? <span className="text-[9px] opacity-75"> · {hints[key]}</span> : null}
+                    </span>
                     <span className="text-ink">{isHours ? `${val} h` : formatInr(val)}</span>
                   </span>
                   <input
